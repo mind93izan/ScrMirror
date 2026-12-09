@@ -41,20 +41,71 @@ class ScreenMirrorService : Service() {
     @Volatile
     private var isRestLocked = false
 
+    @Volatile
+    private var isScreenInteractive = true
+
+    @Volatile
+    private var lastStreamControl: com.kidwatch.mirror.network.StreamControlConfig? = null
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val telemetryRunnable = object : Runnable {
         override fun run() {
-            socketClient?.sendTelemetryUpdate()
-            mainHandler.postDelayed(this, 15_000L)
+            // Skip periodic UsageStats polling while screen is OFF to save battery
+            if (isScreenInteractive) {
+                socketClient?.sendTelemetryUpdate()
+            }
+            val nextIntervalMs = if (lastStreamControl?.streaming == true) 30_000L else 60_000L
+            mainHandler.postDelayed(this, nextIntervalMs)
         }
+    }
+
+    private val restTimerRunnable = Runnable {
+        handleParentCommand(
+            ParentCommandMessage(
+                command = "lock_rest",
+                message = "Waktu pemakaian habis. Waktunya istirahat dulu ya!",
+                enabled = true,
+                durationMin = 0
+            )
+        )
     }
 
     private val systemEventsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_ON,
                 Intent.ACTION_SCREEN_OFF -> {
+                    isScreenInteractive = false
+                    // Immediately sleep hardware encoder & audio when screen turns off -> 0% drain
+                    audioEngine?.setEnabled(false)
+                    captureEngine?.updateStreamConfig(
+                        streaming = false,
+                        codec = lastStreamControl?.codec ?: "h264",
+                        fps = lastStreamControl?.fps ?: 24,
+                        quality = lastStreamControl?.quality ?: 60,
+                        maxWidth = lastStreamControl?.maxWidth ?: 540,
+                        bitrateKbps = lastStreamControl?.bitrateKbps ?: 900,
+                        requestKeyframe = false
+                    )
                     socketClient?.sendTelemetryUpdate()
+                }
+
+                Intent.ACTION_SCREEN_ON -> {
+                    isScreenInteractive = true
+                    socketClient?.sendTelemetryUpdate()
+                    lastStreamControl?.let { cfg ->
+                        if (cfg.streaming) {
+                            captureEngine?.updateStreamConfig(
+                                streaming = true,
+                                codec = cfg.codec,
+                                fps = cfg.fps,
+                                quality = cfg.quality,
+                                maxWidth = cfg.maxWidth,
+                                bitrateKbps = cfg.bitrateKbps,
+                                requestKeyframe = true
+                            )
+                            audioEngine?.setEnabled(cfg.audioEnabled)
+                        }
+                    }
                 }
             }
         }
@@ -201,8 +252,10 @@ class ScreenMirrorService : Service() {
                 }
             },
             onStreamControl = { cfg ->
+                lastStreamControl = cfg
+                val effectiveStreaming = cfg.streaming && isScreenInteractive
                 engine.updateStreamConfig(
-                    streaming = cfg.streaming,
+                    streaming = effectiveStreaming,
                     codec = cfg.codec,
                     fps = cfg.fps,
                     quality = cfg.quality,
@@ -210,9 +263,9 @@ class ScreenMirrorService : Service() {
                     bitrateKbps = cfg.bitrateKbps,
                     requestKeyframe = cfg.requestKeyframe
                 )
-                audio.setEnabled(cfg.streaming && cfg.audioEnabled)
+                audio.setEnabled(effectiveStreaming && cfg.audioEnabled)
 
-                if (cfg.streaming) {
+                if (effectiveStreaming) {
                     val modeLabel = if (cfg.codec == "h264") "H.264" else "JPEG"
                     val audioLabel = if (cfg.audioEnabled) " + Audio" else ""
                     updateNotification(getString(R.string.notif_streaming))
@@ -228,7 +281,7 @@ class ScreenMirrorService : Service() {
                     MirrorStateStore.update(
                         MirrorUiState(
                             status = MirrorStatus.STANDBY,
-                            detailMessage = "Terhubung (Standby Hemat Kuota — menunggu Orang Tua membuka pemantau).",
+                            detailMessage = "Terhubung (Standby Hemat Baterai & Kuota — 0 KB/s).",
                             viewerCount = cfg.viewerCount
                         )
                     )
@@ -270,8 +323,10 @@ class ScreenMirrorService : Service() {
         relay.start()
 
         registerSystemEvents()
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        isScreenInteractive = pm.isInteractive
         mainHandler.removeCallbacks(telemetryRunnable)
-        mainHandler.postDelayed(telemetryRunnable, 15_000L)
+        mainHandler.postDelayed(telemetryRunnable, 30_000L)
         return START_REDELIVER_INTENT
     }
 
@@ -322,17 +377,26 @@ class ScreenMirrorService : Service() {
             }
 
             "lock_rest" -> {
-                isRestLocked = cmd.enabled
-                if (cmd.enabled) {
-                    showParentAlertNotification("Mode Istirahat Aktif", cmd.message, RestLockActivity.MODE_LOCK_REST)
-                    launchRestLockScreen(RestLockActivity.MODE_LOCK_REST, cmd.message)
+                mainHandler.removeCallbacks(restTimerRunnable)
+                if (cmd.enabled && cmd.durationMin > 0) {
+                    // Countdown timer mode: notify user now, then lock automatically after durationMin
+                    val warnMsg = "Pengingat: Mode Istirahat akan aktif otomatis dalam ${cmd.durationMin} menit."
+                    showParentAlertNotification("Timer Istirahat (${cmd.durationMin} mnt)", warnMsg, RestLockActivity.MODE_NOTIFY)
+                    socketClient?.sendChildAck("timer_started", "Timer istirahat ${cmd.durationMin} menit dimulai.", false)
+                    mainHandler.postDelayed(restTimerRunnable, cmd.durationMin * 60_000L)
                 } else {
-                    sendBroadcast(
-                        Intent(RestLockActivity.ACTION_DISMISS_REST_LOCK).setPackage(packageName)
-                    )
-                    socketClient?.sendChildAck("rest_unlocked", "Mode Istirahat dibuka oleh Orang Tua.", false)
+                    isRestLocked = cmd.enabled
+                    if (cmd.enabled) {
+                        showParentAlertNotification("Mode Istirahat Aktif", cmd.message, RestLockActivity.MODE_LOCK_REST)
+                        launchRestLockScreen(RestLockActivity.MODE_LOCK_REST, cmd.message)
+                    } else {
+                        sendBroadcast(
+                            Intent(RestLockActivity.ACTION_DISMISS_REST_LOCK).setPackage(packageName)
+                        )
+                        socketClient?.sendChildAck("rest_unlocked", "Mode Istirahat dibuka oleh pemantau.", false)
+                    }
+                    socketClient?.sendTelemetryUpdate()
                 }
-                socketClient?.sendTelemetryUpdate()
             }
         }
     }
@@ -399,6 +463,7 @@ class ScreenMirrorService : Service() {
 
     private fun cleanupResources() {
         mainHandler.removeCallbacks(telemetryRunnable)
+        mainHandler.removeCallbacks(restTimerRunnable)
         if (isReceiverRegistered) {
             try {
                 unregisterReceiver(systemEventsReceiver)

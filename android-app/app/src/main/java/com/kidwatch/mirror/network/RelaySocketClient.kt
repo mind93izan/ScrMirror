@@ -56,7 +56,7 @@ class RelaySocketClient(
     private val onFatalError: (message: String) -> Unit
 ) {
     private val client = OkHttpClient.Builder()
-        .pingInterval(20, TimeUnit.SECONDS)
+        .pingInterval(30, TimeUnit.SECONDS)
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
@@ -67,14 +67,6 @@ class RelaySocketClient(
     @Volatile
     private var webSocket: WebSocket? = null
     private var reconnectAttempt = 0
-
-    private val heartbeatRunnable = object : Runnable {
-        override fun run() {
-            if (isStopped.get()) return
-            sendPing()
-            mainHandler.postDelayed(this, 20_000L)
-        }
-    }
 
     fun start() {
         isStopped.set(false)
@@ -190,9 +182,6 @@ class RelaySocketClient(
                     put("restLocked", snap.restLocked)
                 }
                 webSocket.send(registerMsg.toString())
-
-                mainHandler.removeCallbacks(heartbeatRunnable)
-                mainHandler.postDelayed(heartbeatRunnable, 20_000L)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -254,13 +243,14 @@ class RelaySocketClient(
 
     private fun scheduleReconnect(reason: String) {
         if (isStopped.get()) return
-        mainHandler.removeCallbacks(heartbeatRunnable)
 
         reconnectAttempt += 1
+        // Battery-friendly exponential backoff so cellular radio isn't hammered when offline
         val delayMs = when (reconnectAttempt) {
-            1 -> 1_500L
-            2 -> 3_000L
-            else -> 5_000L
+            1 -> 2_000L
+            2 -> 5_000L
+            3 -> 15_000L
+            else -> 30_000L
         }
 
         onReconnecting("Menyambung ulang ke server... ($reason)")

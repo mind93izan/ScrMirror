@@ -117,13 +117,13 @@ class ParentViewerSocketClient(
         })
     }
 
-    fun sendRestLock(enabled: Boolean, message: String) {
+    fun sendRestLock(enabled: Boolean, message: String, durationMin: Int = 0) {
         sendJson(JSONObject().apply {
             put("type", "parent_command")
             put("command", "lock_rest")
             put("enabled", enabled)
             put("message", message)
-            put("durationMin", 0)
+            put("durationMin", durationMin)
         })
     }
 

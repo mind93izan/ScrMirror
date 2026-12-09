@@ -46,7 +46,7 @@
             android:layout_marginTop="6dp"
             android:gravity="center"
             android:lineSpacingExtra="3dp"
-            android:text="Pantau layar HP anak secara aman lintas internet.\nPilih peran perangkat ini:"
+            android:text="Live screen mirroring aman lintas internet untuk Anak, Remaja, maupun Dewasa.\nPilih peran perangkat ini:"
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
@@ -96,7 +96,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="HP Orang Tua"
+                        android:text="Mode Pemantau (Penerima)"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -106,7 +106,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="Live mirroring 30 FPS + audio layar, kirim pesan, mode istirahat &amp; Family Hub."
+                        android:text="Lihat layar perangkat lain (Anak, Remaja, Dewasa/Keluarga) 30 FPS + audio, screenshot &amp; Family Hub."
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -159,7 +159,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="HP Anak"
+                        android:text="Mode Bagikan Layar (Pengirim)"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -169,7 +169,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="Bagikan layar &amp; statistik Screen Time dengan kunci PIN dan standby hemat kuota."
+                        android:text="Bagikan layar HP ini dengan profil Anak, Remaja, atau Dewasa (Umum) + super hemat baterai."
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>

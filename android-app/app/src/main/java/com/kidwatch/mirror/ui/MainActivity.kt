@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -90,13 +91,45 @@ class MainActivity : AppCompatActivity() {
         binding.etServerUrl.setText(prefs.serverUrl)
         binding.etDeviceName.setText(prefs.deviceName)
         binding.etPin.setText(prefs.pin)
+        renderProfileSelection()
     }
 
     private fun setupClickListeners() {
+        binding.btnProfileChild.setOnClickListener { selectProfile(AppPrefs.PROFILE_CHILD) }
+        binding.btnProfileTeen.setOnClickListener { selectProfile(AppPrefs.PROFILE_TEEN) }
+        binding.btnProfileAdult.setOnClickListener { selectProfile(AppPrefs.PROFILE_ADULT) }
+
         binding.btnCopyCode.setOnClickListener {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("KidWatch Code", prefs.deviceId))
-            Toast.makeText(this, "Kode ${prefs.deviceId} disalin!", Toast.LENGTH_SHORT).show()
+            val rawUrl = binding.etServerUrl.text.toString().trim()
+            val pinVal = binding.etPin.text.toString().trim()
+            if (rawUrl.isNotEmpty() && pinVal.length >= 4) {
+                val link = AppPrefs.buildPairingLink(rawUrl, prefs.deviceId, pinVal)
+                clipboard.setPrimaryClip(ClipData.newPlainText("KidWatch Pairing Link", link))
+                Toast.makeText(
+                    this,
+                    "Link Pairing 1-Klik disalin! Kirim ke HP Pemantau lalu klik 'Tempel Link'.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                clipboard.setPrimaryClip(ClipData.newPlainText("KidWatch Code", prefs.deviceId))
+                Toast.makeText(
+                    this,
+                    "Kode ${prefs.deviceId} disalin! (Isi URL & PIN dulu untuk salin Link Pairing lengkap)",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        binding.btnBatterySettings.setOnClickListener {
+            try {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Buka Pengaturan Aplikasi -> Baterai.", Toast.LENGTH_SHORT).show()
+            }
         }
 
         binding.btnRegenerateCode.setOnClickListener {
@@ -127,10 +160,38 @@ class MainActivity : AppCompatActivity() {
         binding.btnToggleMirror.setOnClickListener {
             val active = MirrorStateStore.currentState.isServiceActive
             if (active) {
-                promptPinToStop()
+                if (prefs.requiresPinToStop) {
+                    promptPinToStop()
+                } else {
+                    stopMirrorService()
+                }
             } else {
                 validateAndStart()
             }
+        }
+    }
+
+    private fun selectProfile(profile: String) {
+        if (MirrorStateStore.currentState.isServiceActive) {
+            Toast.makeText(this, "Hentikan berbagi layar untuk mengganti profil.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.usageProfile = profile
+        renderProfileSelection()
+    }
+
+    private fun renderProfileSelection() {
+        val p = prefs.usageProfile
+        val activeColor = ColorStateList.valueOf(getColor(R.color.primary_blue))
+        val inactiveColor = ColorStateList.valueOf(getColor(R.color.border_subtle))
+        binding.btnProfileChild.strokeColor = if (p == AppPrefs.PROFILE_CHILD) activeColor else inactiveColor
+        binding.btnProfileTeen.strokeColor = if (p == AppPrefs.PROFILE_TEEN) activeColor else inactiveColor
+        binding.btnProfileAdult.strokeColor = if (p == AppPrefs.PROFILE_ADULT) activeColor else inactiveColor
+
+        binding.tvProfileHint.text = when (p) {
+            AppPrefs.PROFILE_ADULT -> "Profil Dewasa / Umum: Bebas hentikan kapan saja tanpa kunci PIN."
+            AppPrefs.PROFILE_TEEN -> "Profil Remaja: Tombol Hentikan dikunci PIN + mendukung Screen Time."
+            else -> "Profil Anak: Tombol Hentikan dikunci PIN + Mode Istirahat aktif."
         }
     }
 
@@ -183,9 +244,9 @@ class MainActivity : AppCompatActivity() {
     private fun updateUsagePermissionButton() {
         val granted = UsageStatsHelper.hasUsagePermission(this)
         binding.btnUsagePermission.text = if (granted) {
-            "Izin Screen Time: Aktif"
+            "Screen Time: Aktif"
         } else {
-            "Aktifkan Izin Screen Time (Opsional)"
+            "Izin Screen Time"
         }
     }
 
@@ -248,6 +309,8 @@ class MainActivity : AppCompatActivity() {
 
         binding.tvStatusDetail.text = state.detailMessage
 
+        val stopLabel = if (prefs.requiresPinToStop) "Hentikan (Perlu PIN)" else "Hentikan Berbagi Layar"
+
         when (state.status) {
             MirrorStatus.IDLE -> {
                 binding.tvStatusBadge.text = "Belum Aktif"
@@ -260,33 +323,33 @@ class MainActivity : AppCompatActivity() {
             MirrorStatus.CONNECTING -> {
                 binding.tvStatusBadge.text = "Menghubungkan..."
                 binding.tvStatusBadge.setTextColor(getColor(R.color.warning_amber))
-                binding.btnToggleMirror.text = "Hentikan (Perlu PIN)"
+                binding.btnToggleMirror.text = stopLabel
                 binding.btnToggleMirror.backgroundTintList =
-                    ColorStateList.valueOf(getColor(R.color.danger_red))
+                    ColorStateList.valueOf(getColor(R.color.danger_solid))
             }
 
             MirrorStatus.STANDBY -> {
                 binding.tvStatusBadge.text = "Aktif • Standby"
                 binding.tvStatusBadge.setTextColor(getColor(R.color.success_green))
-                binding.btnToggleMirror.text = "Hentikan (Perlu PIN)"
+                binding.btnToggleMirror.text = stopLabel
                 binding.btnToggleMirror.backgroundTintList =
-                    ColorStateList.valueOf(getColor(R.color.danger_red))
+                    ColorStateList.valueOf(getColor(R.color.danger_solid))
             }
 
             MirrorStatus.STREAMING -> {
                 binding.tvStatusBadge.text = "LIVE • Dipantau"
                 binding.tvStatusBadge.setTextColor(getColor(R.color.success_green))
-                binding.btnToggleMirror.text = "Hentikan (Perlu PIN)"
+                binding.btnToggleMirror.text = stopLabel
                 binding.btnToggleMirror.backgroundTintList =
-                    ColorStateList.valueOf(getColor(R.color.danger_red))
+                    ColorStateList.valueOf(getColor(R.color.danger_solid))
             }
 
             MirrorStatus.RECONNECTING -> {
                 binding.tvStatusBadge.text = "Menyambung Ulang..."
                 binding.tvStatusBadge.setTextColor(getColor(R.color.warning_amber))
-                binding.btnToggleMirror.text = "Hentikan (Perlu PIN)"
+                binding.btnToggleMirror.text = stopLabel
                 binding.btnToggleMirror.backgroundTintList =
-                    ColorStateList.valueOf(getColor(R.color.danger_red))
+                    ColorStateList.valueOf(getColor(R.color.danger_solid))
             }
 
             MirrorStatus.ERROR -> {

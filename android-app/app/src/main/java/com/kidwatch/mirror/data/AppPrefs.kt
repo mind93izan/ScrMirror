@@ -1,6 +1,7 @@
 package com.kidwatch.mirror.data
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
@@ -10,6 +11,12 @@ data class SavedChildProfile(
     val deviceId: String,
     val label: String,
     val serverUrl: String,
+    val pin: String
+)
+
+data class PairingLinkData(
+    val serverUrl: String,
+    val deviceId: String,
     val pin: String
 )
 
@@ -47,6 +54,19 @@ class AppPrefs(context: Context) {
         set(value) {
             prefs.edit().putString(KEY_PIN, value.trim()).apply()
         }
+
+    /**
+     * Universal user profile: "child" (Anak), "teen" (Remaja), "adult" (Dewasa / Umum).
+     * Child & Teen lock the Stop button behind PIN; Adult/Universal allows stopping anytime.
+     */
+    var usageProfile: String
+        get() = prefs.getString(KEY_USAGE_PROFILE, PROFILE_CHILD) ?: PROFILE_CHILD
+        set(value) {
+            prefs.edit().putString(KEY_USAGE_PROFILE, value).apply()
+        }
+
+    val requiresPinToStop: Boolean
+        get() = usageProfile != PROFILE_ADULT && pin.isNotBlank()
 
     var parentServerUrl: String
         get() = prefs.getString(KEY_PARENT_SERVER_URL, serverUrl) ?: ""
@@ -124,10 +144,47 @@ class AppPrefs(context: Context) {
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_DEVICE_NAME = "device_name"
         private const val KEY_PIN = "parent_pin"
+        private const val KEY_USAGE_PROFILE = "usage_profile"
         private const val KEY_PARENT_SERVER_URL = "parent_server_url"
         private const val KEY_PARENT_TARGET_DEVICE = "parent_target_device_id"
         private const val KEY_PARENT_TARGET_PIN = "parent_target_pin"
         private const val KEY_FAMILY_HUB_LIST = "family_hub_children"
+
+        const val PROFILE_CHILD = "child"
+        const val PROFILE_TEEN = "teen"
+        const val PROFILE_ADULT = "adult"
+
+        fun buildPairingLink(serverUrl: String, deviceId: String, pin: String): String {
+            return Uri.Builder()
+                .scheme("kidwatch")
+                .authority("pair")
+                .appendQueryParameter("u", serverUrl.trim())
+                .appendQueryParameter("d", deviceId.trim().uppercase())
+                .appendQueryParameter("p", pin.trim())
+                .build()
+                .toString()
+        }
+
+        fun parsePairingLink(rawText: String?): PairingLinkData? {
+            if (rawText.isNullOrBlank()) return null
+            val trimmed = rawText.trim()
+            val startIdx = trimmed.indexOf("kidwatch://pair", ignoreCase = true)
+            if (startIdx < 0) return null
+            val linkPart = trimmed.substring(startIdx).substringBefore(' ').substringBefore('\n')
+            return try {
+                val uri = Uri.parse(linkPart)
+                val u = uri.getQueryParameter("u").orEmpty().trim()
+                val d = uri.getQueryParameter("d").orEmpty().trim().uppercase()
+                val p = uri.getQueryParameter("p").orEmpty().trim()
+                if (u.isNotEmpty() && d.length >= 4 && p.length >= 4) {
+                    PairingLinkData(u, d, p)
+                } else {
+                    null
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         fun generateSixDigitCode(): String {
             return Random.nextInt(100_000, 999_999).toString()

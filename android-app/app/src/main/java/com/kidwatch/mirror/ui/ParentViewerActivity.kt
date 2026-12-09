@@ -1,10 +1,18 @@
 package com.kidwatch.mirror.ui
 
+import android.content.ClipboardManager
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.view.Gravity
+import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.WindowManager
@@ -14,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.drawable.toBitmap
 import com.google.android.material.button.MaterialButton
 import com.kidwatch.mirror.R
 import com.kidwatch.mirror.capture.AudioPlaybackCaptureEngine
@@ -51,6 +60,7 @@ class ParentViewerActivity : AppCompatActivity() {
     private var latestDeviceInfo: ChildDeviceInfo? = null
     private var latestCodecLabel = "H.264"
     private var isDeviceOnline = false
+    private var hasShownLowBatteryWarning = false
 
     private val metricsRunnable = object : Runnable {
         override fun run() {
@@ -142,6 +152,14 @@ class ParentViewerActivity : AppCompatActivity() {
             startViewerSession()
         }
 
+        binding.btnPastePairingLink.setOnClickListener {
+            pastePairingLinkFromClipboard()
+        }
+
+        binding.btnParentScreenshot.setOnClickListener {
+            captureScreenshotToGallery()
+        }
+
         binding.btnParentDisconnect.setOnClickListener {
             disconnectAndReset(returnToLogin = true)
         }
@@ -190,20 +208,136 @@ class ParentViewerActivity : AppCompatActivity() {
         }
 
         binding.btnParentRestLock.setOnClickListener {
-            val nextLock = !isRestLocked
-            socketClient?.sendRestLock(
-                enabled = nextLock,
-                message = "Waktunya istirahat / belajar dulu ya!"
-            )
-            Toast.makeText(
-                this,
-                if (nextLock) "Mengaktifkan Mode Istirahat di HP anak..." else "Membuka Mode Istirahat...",
-                Toast.LENGTH_SHORT
-            ).show()
+            if (isRestLocked) {
+                socketClient?.sendRestLock(
+                    enabled = false,
+                    message = "Mode Istirahat dibuka.",
+                    durationMin = 0
+                )
+                Toast.makeText(this, "Membuka Mode Istirahat...", Toast.LENGTH_SHORT).show()
+            } else {
+                showRestTimerDialog()
+            }
         }
 
         binding.btnParentScreenTime.setOnClickListener {
             showScreenTimeDialog()
+        }
+    }
+
+    private fun pastePairingLinkFromClipboard() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+        val parsed = AppPrefs.parsePairingLink(text)
+        if (parsed == null) {
+            Toast.makeText(
+                this,
+                "Tidak ditemukan link pairing kidwatch:// di clipboard.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        binding.etParentServerUrl.setText(parsed.serverUrl)
+        binding.etParentDeviceId.setText(parsed.deviceId)
+        binding.etParentPin.setText(parsed.pin)
+        Toast.makeText(this, "Link Pairing berhasil ditempel! Menghubungkan...", Toast.LENGTH_SHORT).show()
+        startViewerSession()
+    }
+
+    private fun showRestTimerDialog() {
+        val options = arrayOf(
+            "Kunci Istirahat Sekarang",
+            "Timer 15 Menit lalu Kunci",
+            "Timer 30 Menit lalu Kunci",
+            "Timer 60 Menit lalu Kunci"
+        )
+        val durations = intArrayOf(0, 15, 30, 60)
+
+        AlertDialog.Builder(this)
+            .setTitle("Mode Istirahat")
+            .setItems(options) { _, which ->
+                val mins = durations[which]
+                socketClient?.sendRestLock(
+                    enabled = true,
+                    message = "Waktunya istirahat / belajar dulu ya!",
+                    durationMin = mins
+                )
+                val toastMsg = if (mins == 0) {
+                    "Mengaktifkan Mode Istirahat sekarang..."
+                } else {
+                    "Timer istirahat $mins menit dikirim ke perangkat."
+                }
+                Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun captureScreenshotToGallery() {
+        if (binding.ivJpegFallback.visibility == View.VISIBLE) {
+            val drawable = binding.ivJpegFallback.drawable
+            if (drawable == null) {
+                Toast.makeText(this, "Belum ada gambar untuk disimpan.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            saveBitmapToGallery(drawable.toBitmap())
+            return
+        }
+
+        val w = binding.surfaceViewer.width
+        val h = binding.surfaceViewer.height
+        if (w <= 0 || h <= 0) {
+            Toast.makeText(this, "Layar video belum siap.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(
+                binding.surfaceViewer,
+                bitmap,
+                { copyResult ->
+                    if (copyResult == PixelCopy.SUCCESS) {
+                        saveBitmapToGallery(bitmap)
+                    } else {
+                        bitmap.recycle()
+                        Toast.makeText(this, "Gagal mengambil screenshot.", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                mainHandler
+            )
+        } catch (_: Throwable) {
+            bitmap.recycle()
+            Toast.makeText(this, "Gagal mengambil screenshot.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun saveBitmapToGallery(bitmap: Bitmap) {
+        try {
+            val filename = "KidWatch_${System.currentTimeMillis()}.png"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(
+                        MediaStore.Images.Media.RELATIVE_PATH,
+                        "${Environment.DIRECTORY_PICTURES}/KidWatch"
+                    )
+                }
+            }
+            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri != null) {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                Toast.makeText(this, "Screenshot disimpan ke Galeri (Pictures/KidWatch).", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Gagal menyimpan ke Galeri.", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Throwable) {
+            Toast.makeText(this, "Gagal menyimpan screenshot.", Toast.LENGTH_SHORT).show()
+        } finally {
+            bitmap.recycle()
         }
     }
 
@@ -440,6 +574,21 @@ class ParentViewerActivity : AppCompatActivity() {
         binding.tvScreenOffBadge.visibility = if (info.screenOn) View.GONE else View.VISIBLE
         isRestLocked = info.restLocked
         binding.btnParentRestLock.text = if (isRestLocked) "Buka Kunci" else "Istirahat"
+
+        // Low battery alert (<15% and not charging) shown once per drop
+        if (info.battery in 1..15 && !info.charging) {
+            if (!hasShownLowBatteryWarning) {
+                hasShownLowBatteryWarning = true
+                Toast.makeText(
+                    this,
+                    "Peringatan: Baterai ${info.deviceName} tinggal ${info.battery}%!",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        } else if (info.battery > 20 || info.charging) {
+            hasShownLowBatteryWarning = false
+        }
+
         if (info.width > 0 && info.height > 0 && currentVideoWidth == 540 && currentVideoHeight == 1200) {
             currentVideoWidth = info.width
             currentVideoHeight = info.height
