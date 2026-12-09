@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: kidwatch-screen-relay
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KidWatch — Pantau Layar HP Anak</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+          </svg>
+        </div>
+        <div>
+          <h1>KidWatch</h1>
+          <p class="subtitle">Live Screen Mirroring Orang Tua</p>
+        </div>
+      </div>
+
+      <div id="headerActions" class="header-actions hidden">
+        <span id="connBadge" class="badge badge-offline">Terputus</span>
+        <button id="btnDisconnect" class="btn btn-ghost btn-sm" title="Keluar dari sesi">
+          Ganti Perangkat
+        </button>
+      </div>
+    </header>
+
+    <!-- Login / Pairing View -->
+    <main id="loginView" class="login-container">
+      <div class="card login-card">
+        <div class="card-header">
+          <h2>Hubungkan ke HP Anak</h2>
+          <p>Masukkan <strong>Kode Perangkat</strong> dan <strong>PIN</strong> yang tertera pada aplikasi KidWatch di HP anak.</p>
+        </div>
+
+        <form id="loginForm" autocomplete="off">
+          <div class="form-group">
+            <label for="inputDeviceId">Kode Perangkat Anak</label>
+            <input
+              id="inputDeviceId"
+              type="text"
+              placeholder="Contoh: 849201"
+              maxlength="12"
+              required
+              autocomplete="off"
+              class="input-code"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="inputPin">PIN Keamanan Orang Tua</label>
+            <input
+              id="inputPin"
+              type="password"
+              inputmode="numeric"
+              placeholder="Masukkan PIN"
+              maxlength="12"
+              required
+            />
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="chkRemember" checked />
+            <span>Ingat Kode Perangkat di browser ini</span>
+          </label>
+
+          <div id="loginError" class="alert alert-error hidden"></div>
+
+          <button type="submit" id="btnConnect" class="btn btn-primary btn-block">
+            Mulai Pantau Layar
+          </button>
+        </form>
+
+        <div class="info-box">
+          <strong>Hemat Kuota Otomatis:</strong> HP anak hanya mengirim gambar layar saat dashboard ini dibuka, dan otomatis berhenti memakai kuota saat Anda menutup halaman ini.
+        </div>
+      </div>
+    </main>
+
+    <!-- Live Stream Dashboard View -->
+    <main id="viewerView" class="viewer-layout hidden">
+      <!-- Screen Stage -->
+      <section class="stage-panel" id="stageContainer">
+        <div class="phone-frame" id="phoneFrame">
+          <canvas id="screenCanvas" width="540" height="1200"></canvas>
+
+          <!-- Overlay States -->
+          <div id="stageOverlay" class="stage-overlay">
+            <div class="spinner"></div>
+            <p id="overlayText">Menunggu gambar layar dari HP anak...</p>
+          </div>
+
+          <div id="screenOffBanner" class="screen-off-banner hidden">
+            Layar HP Anak Sedang Mati / Terkunci
+          </div>
+        </div>
+      </section>
+
+      <!-- Telemetry & Controls Sidebar -->
+      <aside class="control-panel">
+        <div class="card">
+          <div class="device-title-row">
+            <div>
+              <h3 id="lblDeviceName">HP Anak</h3>
+              <p id="lblDeviceModel" class="muted">Android</p>
+            </div>
+            <span id="lblDeviceCode" class="code-pill">#------</span>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-item">
+              <span class="stat-label">Baterai</span>
+              <span id="statBattery" class="stat-value">--%</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Status Layar</span>
+              <span id="statScreen" class="stat-value">Menyala</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Kecepatan</span>
+              <span id="statFps" class="stat-value">0 FPS</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Data Stream</span>
+              <span id="statBitrate" class="stat-value">0 KB/s</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>Mode Kualitas Stream</h4>
+          <div class="preset-group">
+            <button type="button" class="preset-btn" data-preset="eco">
+              <strong>Hemat</strong>
+              <span>360p • 15 FPS</span>
+            </button>
+            <button type="button" class="preset-btn active" data-preset="balanced">
+              <strong>Standar</strong>
+              <span>540p • 24 FPS</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="hd">
+              <strong>Jernih HD</strong>
+              <span>720p • 30 FPS</span>
+            </button>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="rangeFps">Kelancaran (FPS)</label>
+              <span id="lblFpsTarget">24 FPS</span>
+            </div>
+            <input type="range" id="rangeFps" min="5" max="30" value="24" />
+          </div>
+
+          <div class="action-buttons">
+            <button type="button" id="btnPause" class="btn btn-secondary">
+              Jeda Stream
+            </button>
+            <button type="button" id="btnScreenshot" class="btn btn-secondary">
+              Screenshot
+            </button>
+            <button type="button" id="btnFullscreen" class="btn btn-secondary">
+              Layar Penuh
+            </button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,224 @@
+package com.kidwatch.mirror.network
+
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+data class StreamControlConfig(
+    val streaming: Boolean,
+    val viewerCount: Int,
+    val codec: String,
+    val fps: Int,
+    val quality: Int,
+    val maxWidth: Int,
+    val bitrateKbps: Int,
+    val requestKeyframe: Boolean
+)
+
+data class DeviceTelemetrySnapshot(
+    val battery: Int,
+    val charging: Boolean,
+    val screenOn: Boolean,
+    val width: Int,
+    val height: Int
+)
+
+class RelaySocketClient(
+    private val wsUrl: String,
+    private val deviceId: String,
+    private val pin: String,
+    private val deviceName: String,
+    private val telemetryProvider: () -> DeviceTelemetrySnapshot,
+    private val onConnectedStandby: (viewerCount: Int) -> Unit,
+    private val onStreamControl: (StreamControlConfig) -> Unit,
+    private val onReconnecting: (reason: String) -> Unit,
+    private val onFatalError: (message: String) -> Unit
+) {
+    private val client = OkHttpClient.Builder()
+        .pingInterval(20, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val isStopped = AtomicBoolean(false)
+
+    @Volatile
+    private var webSocket: WebSocket? = null
+    private var reconnectAttempt = 0
+
+    private val heartbeatRunnable = object : Runnable {
+        override fun run() {
+            if (isStopped.get()) return
+            sendPing()
+            mainHandler.postDelayed(this, 20_000L)
+        }
+    }
+
+    fun start() {
+        isStopped.set(false)
+        reconnectAttempt = 0
+        connectInternal()
+    }
+
+    fun stop() {
+        isStopped.set(true)
+        mainHandler.removeCallbacksAndMessages(null)
+        try {
+            webSocket?.close(1000, "Service stopped")
+        } catch (_: Exception) {
+        }
+        webSocket = null
+        client.dispatcher.executorService.shutdown()
+    }
+
+    /**
+     * Sends a framed binary packet (byte 0 = frame type: 0x00 JPEG, 0x01 H.264 Key, 0x02 H.264 Delta).
+     * Keyframes get a higher queue allowance so viewers recover immediately after network congestion.
+     */
+    fun sendBinaryPacket(packetBytes: ByteArray, isKeyframe: Boolean): Boolean {
+        val ws = webSocket ?: return false
+        val limit = if (isKeyframe) MAX_QUEUE_KEYFRAME_BYTES else MAX_QUEUE_DELTA_BYTES
+        if (ws.queueSize() > limit) {
+            return false
+        }
+        return ws.send(ByteString.of(*packetBytes))
+    }
+
+    fun sendTelemetryUpdate() {
+        val ws = webSocket ?: return
+        val snap = telemetryProvider()
+        val payload = JSONObject().apply {
+            put("type", "device_telemetry")
+            put("battery", snap.battery)
+            put("charging", snap.charging)
+            put("screenOn", snap.screenOn)
+            put("width", snap.width)
+            put("height", snap.height)
+        }
+        ws.send(payload.toString())
+    }
+
+    private fun sendPing() {
+        val ws = webSocket ?: return
+        val payload = JSONObject().apply {
+            put("type", "ping")
+            put("ts", System.currentTimeMillis())
+        }
+        ws.send(payload.toString())
+    }
+
+    private fun connectInternal() {
+        if (isStopped.get()) return
+
+        val request = try {
+            Request.Builder().url(wsUrl).build()
+        } catch (e: IllegalArgumentException) {
+            onFatalError("Format URL Server tidak valid: $wsUrl")
+            return
+        }
+
+        webSocket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (isStopped.get()) return
+                reconnectAttempt = 0
+
+                val snap = telemetryProvider()
+                val registerMsg = JSONObject().apply {
+                    put("type", "register_device")
+                    put("deviceId", deviceId)
+                    put("pin", pin)
+                    put("deviceName", deviceName)
+                    put("model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+                    put("androidVersion", Build.VERSION.RELEASE ?: "${Build.VERSION.SDK_INT}")
+                    put("battery", snap.battery)
+                    put("charging", snap.charging)
+                    put("screenOn", snap.screenOn)
+                    put("width", snap.width)
+                    put("height", snap.height)
+                }
+                webSocket.send(registerMsg.toString())
+
+                mainHandler.removeCallbacks(heartbeatRunnable)
+                mainHandler.postDelayed(heartbeatRunnable, 20_000L)
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (isStopped.get()) return
+                try {
+                    val json = JSONObject(text)
+                    when (json.optString("type")) {
+                        "registered" -> {
+                            val viewers = json.optInt("viewerCount", 0)
+                            onConnectedStandby(viewers)
+                        }
+
+                        "register_error" -> {
+                            val errMsg = json.optString("message", "Registrasi perangkat ditolak server.")
+                            isStopped.set(true)
+                            onFatalError(errMsg)
+                        }
+
+                        "stream_control" -> {
+                            val config = StreamControlConfig(
+                                streaming = json.optBoolean("streaming", false),
+                                viewerCount = json.optInt("viewerCount", 0),
+                                codec = json.optString("codec", "h264"),
+                                fps = json.optInt("fps", 24).coerceIn(2, 30),
+                                quality = json.optInt("quality", 60).coerceIn(20, 85),
+                                maxWidth = json.optInt("maxWidth", 540).coerceIn(320, 1080),
+                                bitrateKbps = json.optInt("bitrateKbps", 900).coerceIn(250, 4000),
+                                requestKeyframe = json.optBoolean("requestKeyframe", false)
+                            )
+                            onStreamControl(config)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(code, reason)
+                if (code == 4001) return
+                scheduleReconnect("Koneksi ditutup ($code)")
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                scheduleReconnect(t.localizedMessage ?: "Jaringan terputus")
+            }
+        })
+    }
+
+    private fun scheduleReconnect(reason: String) {
+        if (isStopped.get()) return
+        mainHandler.removeCallbacks(heartbeatRunnable)
+
+        reconnectAttempt += 1
+        val delayMs = when (reconnectAttempt) {
+            1 -> 1_500L
+            2 -> 3_000L
+            else -> 5_000L
+        }
+
+        onReconnecting("Menyambung ulang ke server... ($reason)")
+        mainHandler.postDelayed({
+            if (!isStopped.get()) {
+                connectInternal()
+            }
+        }, delayMs)
+    }
+
+    companion object {
+        private const val MAX_QUEUE_DELTA_BYTES = 512L * 1024L
+        private const val MAX_QUEUE_KEYFRAME_BYTES = 1024L * 1024L
+    }
+}

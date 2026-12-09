@@ -1,0 +1,17 @@
+{
+  "name": "kidwatch-relay-server",
+  "version": "1.0.0",
+  "description": "Internet Screen Mirroring Relay Server & Parent Web Viewer for Android Parental Monitoring",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node test/e2e-stream.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

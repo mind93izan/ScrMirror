@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KidWatch</string>
+    <string name="notif_channel_name">Berbagi Layar Orang Tua</string>
+    <string name="notif_title">KidWatch Aktif</string>
+    <string name="notif_standby">Terhubung ke server (Standby hemat kuota)</string>
+    <string name="notif_streaming">Layar sedang dipantau oleh Orang Tua</string>
+    <string name="notif_reconnecting">Menyambungkan ulang ke internet...</string>
+</resources>
