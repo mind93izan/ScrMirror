@@ -14,7 +14,7 @@ import java.nio.ByteBuffer
 
 /**
  * Zero-reencode H.264 MP4 recorder using Android MediaMuxer.
- * Wraps incoming Annex-B H.264 stream directly into Movies/KidWatch/*.mp4 with ~0% CPU overhead.
+ * Wraps incoming Annex-B H.264 stream directly into Movies/KidWatch MP4 files with ~0% CPU overhead.
  */
 class ParentMp4Recorder(private val context: Context) {
 
