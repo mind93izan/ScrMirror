@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@color/bg_dark">
 
-    <!-- 1. Login Form Panel -->
+    <!-- 1. Parent Login & Family Hub Panel -->
     <ScrollView
         android:id="@+id/layoutParentLogin"
         android:layout_width="match_parent"
@@ -15,57 +15,63 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
             android:orientation="vertical"
-            android:padding="22dp">
+            android:padding="20dp">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <!-- Header -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Mode HP Orang Tua"
-                android:textColor="@color/text_primary"
-                android:textSize="24sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Hubungkan ke HP anak untuk memantau layar secara live lewat internet."
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp" />
+                <FrameLayout
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_icon_circle_blue">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="HP Orang Tua"
+                        android:src="@drawable/ic_parent_shield" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Mode HP Orang Tua"
+                        android:textColor="@color/text_primary"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Pantau layar HP anak secara live lewat internet"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
 
             <!-- Family Hub: Saved Children Quick Access -->
-            <LinearLayout
+            <com.google.android.material.card.MaterialCardView
                 android:id="@+id/layoutFamilyHub"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Family Hub — Perangkat Tersimpan (Tekan lama untuk hapus)"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:id="@+id/containerSavedChildren"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="vertical" />
-            </LinearLayout>
-
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
+                android:layout_marginTop="18dp"
+                android:visibility="gone"
                 app:cardBackgroundColor="@color/surface_card"
-                app:cardCornerRadius="14dp"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
                 app:strokeColor="@color/border_subtle"
                 app:strokeWidth="1dp">
 
@@ -78,72 +84,133 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Alamat Server Relay"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
-
-                    <EditText
-                        android:id="@+id/etParentServerUrl"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="6dp"
-                        android:background="@color/surface_input"
-                        android:hint="https://xxxx.trycloudflare.com"
-                        android:inputType="textUri"
-                        android:paddingHorizontal="12dp"
-                        android:singleLine="true"
-                        android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_secondary"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="Kode Perangkat Anak (6 Digit)"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
-
-                    <EditText
-                        android:id="@+id/etParentDeviceId"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="6dp"
-                        android:background="@color/surface_input"
-                        android:fontFamily="monospace"
-                        android:hint="Contoh: 849201"
-                        android:inputType="textCapCharacters"
-                        android:letterSpacing="0.12"
-                        android:maxLength="12"
-                        android:paddingHorizontal="12dp"
-                        android:singleLine="true"
-                        android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_secondary"
-                        android:textSize="16sp"
+                        android:text="FAMILY HUB — AKSES CEPAT"
+                        android:textColor="@color/primary_blue"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:text="PIN Rahasia Orang Tua"
+                        android:layout_marginTop="2dp"
+                        android:text="Ketuk untuk langsung memantau (tekan lama untuk hapus)"
                         android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
 
-                    <EditText
-                        android:id="@+id/etParentPin"
+                    <LinearLayout
+                        android:id="@+id/containerSavedChildren"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="6dp"
-                        android:background="@color/surface_input"
-                        android:hint="Masukkan PIN"
-                        android:inputType="numberPassword"
-                        android:maxLength="12"
-                        android:paddingHorizontal="12dp"
-                        android:singleLine="true"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Connect Form Card -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                app:cardBackgroundColor="@color/surface_card"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/border_subtle"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Hubungkan Perangkat Baru"
                         android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_secondary"
-                        android:textSize="14sp" />
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:hint="Alamat Server Relay (https://...)"
+                        app:boxBackgroundColor="@color/surface_input"
+                        app:boxCornerRadiusBottomEnd="14dp"
+                        app:boxCornerRadiusBottomStart="14dp"
+                        app:boxCornerRadiusTopEnd="14dp"
+                        app:boxCornerRadiusTopStart="14dp"
+                        app:boxStrokeColor="@color/primary_blue"
+                        app:hintTextColor="@color/text_secondary">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etParentServerUrl"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="textUri"
+                            android:minHeight="52dp"
+                            android:singleLine="true"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:hint="Kode Perangkat Anak (6 Digit)"
+                        app:boxBackgroundColor="@color/surface_input"
+                        app:boxCornerRadiusBottomEnd="14dp"
+                        app:boxCornerRadiusBottomStart="14dp"
+                        app:boxCornerRadiusTopEnd="14dp"
+                        app:boxCornerRadiusTopStart="14dp"
+                        app:boxStrokeColor="@color/primary_blue"
+                        app:hintTextColor="@color/text_secondary">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etParentDeviceId"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:inputType="textCapCharacters"
+                            android:letterSpacing="0.14"
+                            android:maxLength="12"
+                            android:minHeight="52dp"
+                            android:singleLine="true"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:hint="PIN Rahasia Orang Tua"
+                        app:boxBackgroundColor="@color/surface_input"
+                        app:boxCornerRadiusBottomEnd="14dp"
+                        app:boxCornerRadiusBottomStart="14dp"
+                        app:boxCornerRadiusTopEnd="14dp"
+                        app:boxCornerRadiusTopStart="14dp"
+                        app:boxStrokeColor="@color/primary_blue"
+                        app:endIconMode="password_toggle"
+                        app:hintTextColor="@color/text_secondary">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etParentPin"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="numberPassword"
+                            android:maxLength="12"
+                            android:minHeight="52dp"
+                            android:singleLine="true"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
 
                     <TextView
                         android:id="@+id/tvParentLoginError"
@@ -157,14 +224,15 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnParentConnect"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="56dp"
                         android:layout_marginTop="18dp"
                         android:text="Mulai Pantau Layar"
                         android:textAllCaps="false"
-                        android:textSize="15sp"
+                        android:textColor="@color/white"
+                        android:textSize="16sp"
                         android:textStyle="bold"
                         app:backgroundTint="@color/primary_blue"
-                        app:cornerRadius="12dp" />
+                        app:cornerRadius="16dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
@@ -187,7 +255,7 @@
             android:background="@color/surface_card"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="14dp"
             android:paddingVertical="10dp">
 
             <LinearLayout
@@ -200,6 +268,8 @@
                     android:id="@+id/tvChildTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="HP Anak"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp"
@@ -217,19 +287,20 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnParentDisconnect"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="44dp"
                 android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="14dp"
                 android:text="Keluar"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp"
+                app:cornerRadius="12dp"
                 app:strokeColor="@color/border_subtle" />
         </LinearLayout>
 
-        <!-- Video Surface Area -->
+        <!-- Video Surface Area (Tap to toggle fullscreen) -->
         <FrameLayout
             android:id="@+id/videoContainer"
             android:layout_width="match_parent"
@@ -248,6 +319,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_gravity="center"
+                android:contentDescription="Live Screen"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
@@ -256,13 +328,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:background="#CC0B1120"
+                android:background="@drawable/bg_pill_badge"
                 android:gravity="center"
-                android:paddingHorizontal="18dp"
+                android:paddingHorizontal="20dp"
                 android:paddingVertical="12dp"
                 android:text="Menunggu gambar layar dari HP anak..."
                 android:textColor="@color/text_primary"
-                android:textSize="14sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/tvScreenOffBadge"
@@ -270,9 +342,9 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|center_horizontal"
                 android:layout_marginBottom="14dp"
-                android:background="#DD1E293B"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="6dp"
+                android:background="@drawable/bg_pill_badge"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="8dp"
                 android:text="Layar HP Anak Sedang Mati / Terkunci"
                 android:textColor="@color/warning_amber"
                 android:textSize="12sp"
@@ -280,17 +352,18 @@
                 android:visibility="gone" />
         </FrameLayout>
 
-        <!-- Bottom Controls Bar (2 compact rows) -->
+        <!-- Bottom Thumb-Zone Control Dock (48dp touch targets) -->
         <LinearLayout
             android:id="@+id/barBottomControls"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@color/surface_card"
             android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="8dp">
+            android:paddingHorizontal="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="12dp">
 
-            <!-- Row 1: Quality & Pause -->
+            <!-- Row 1: Quality Presets & Pause -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -299,64 +372,69 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnPresetEco"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
+                    android:insetTop="2dp"
+                    android:insetBottom="2dp"
                     android:paddingHorizontal="4dp"
                     android:text="Hemat"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp"
+                    app:cornerRadius="12dp"
                     app:strokeColor="@color/border_subtle" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnPresetBalanced"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
+                    android:insetTop="2dp"
+                    android:insetBottom="2dp"
                     android:paddingHorizontal="4dp"
                     android:text="Standar"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp"
+                    app:cornerRadius="12dp"
                     app:strokeColor="@color/primary_blue" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnPresetHd"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
+                    android:insetTop="2dp"
+                    android:insetBottom="2dp"
                     android:paddingHorizontal="4dp"
                     android:text="HD"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp"
+                    app:cornerRadius="12dp"
                     app:strokeColor="@color/border_subtle" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnPauseStream"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="48dp"
                     android:layout_weight="1.1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
+                    android:insetTop="2dp"
+                    android:insetBottom="2dp"
                     android:paddingHorizontal="6dp"
                     android:text="Jeda"
                     android:textAllCaps="false"
+                    android:textColor="@color/white"
                     android:textSize="12sp"
-                    app:backgroundTint="@color/primary_blue" />
+                    app:backgroundTint="@color/primary_blue"
+                    app:cornerRadius="12dp" />
             </LinearLayout>
 
             <!-- Row 2: Audio, Call Child, Rest Lock, Screen Time -->
@@ -369,66 +447,70 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnParentAudio"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
+                    android:insetTop="2dp"
+                    android:insetBottom="2dp"
                     android:paddingHorizontal="4dp"
                     android:text="Suara: Off"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="11sp"
-                    app:strokeColor="@color/border_subtle" />
+                    app:backgroundTint="@color/surface_card_elevated"
+                    app:cornerRadius="12dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnParentNotify"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
+                    android:insetTop="2dp"
+                    android:insetBottom="2dp"
                     android:paddingHorizontal="4dp"
                     android:text="Pesan"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="11sp"
-                    app:strokeColor="@color/border_subtle" />
+                    app:backgroundTint="@color/surface_card_elevated"
+                    app:cornerRadius="12dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnParentRestLock"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
+                    android:insetTop="2dp"
+                    android:insetBottom="2dp"
                     android:paddingHorizontal="4dp"
                     android:text="Istirahat"
                     android:textAllCaps="false"
                     android:textColor="@color/warning_amber"
                     android:textSize="11sp"
-                    app:strokeColor="@color/warning_amber" />
+                    app:backgroundTint="@color/warning_tint_bg"
+                    app:cornerRadius="12dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnParentScreenTime"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="48dp"
                     android:layout_weight="1"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
+                    android:insetTop="2dp"
+                    android:insetBottom="2dp"
                     android:paddingHorizontal="4dp"
                     android:text="Aktivitas"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="11sp"
-                    app:strokeColor="@color/border_subtle" />
+                    app:backgroundTint="@color/surface_card_elevated"
+                    app:cornerRadius="12dp" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

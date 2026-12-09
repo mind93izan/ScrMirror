@@ -1,15 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_dark">#0B1120</color>
-    <color name="surface_card">#131C31</color>
-    <color name="surface_input">#0D1527</color>
-    <color name="border_subtle">#263556</color>
-    <color name="primary_blue">#3B82F6</color>
-    <color name="primary_blue_dark">#2563EB</color>
-    <color name="danger_red">#EF4444</color>
-    <color name="success_green">#10B981</color>
-    <color name="warning_amber">#F59E0B</color>
-    <color name="text_primary">#F1F5F9</color>
+    <!-- Material 3 Dark Tonal Surface Hierarchy (WCAG AA+ contrast) -->
+    <color name="bg_dark">#090E1A</color>
+    <color name="surface_card">#111829</color>
+    <color name="surface_card_elevated">#182238</color>
+    <color name="surface_input">#0D1424</color>
+    <color name="border_subtle">#253352</color>
+
+    <!-- Brand & Semantic Accents -->
+    <color name="primary_blue">#4F8BFF</color>
+    <color name="primary_blue_dark">#2F6FEB</color>
+    <color name="primary_tint_bg">#1F4F8BFF</color>
+
+    <color name="success_green">#22C55E</color>
+    <color name="success_tint_bg">#1F22C55E</color>
+
+    <color name="warning_amber">#FBBF24</color>
+    <color name="warning_tint_bg">#1FFBBF24</color>
+
+    <color name="danger_red">#F87171</color>
+    <color name="danger_solid">#EF4444</color>
+    <color name="danger_tint_bg">#1FEF4444</color>
+
+    <!-- Typography -->
+    <color name="text_primary">#F8FAFC</color>
     <color name="text_secondary">#94A3B8</color>
     <color name="white">#FFFFFF</color>
 </resources>

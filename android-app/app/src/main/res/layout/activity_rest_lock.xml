@@ -12,7 +12,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         app:cardBackgroundColor="@color/surface_card"
-        app:cardCornerRadius="18dp"
+        app:cardCornerRadius="24dp"
+        app:cardElevation="0dp"
         app:strokeColor="@color/primary_blue"
         app:strokeWidth="1.5dp">
 
@@ -21,12 +22,26 @@
             android:layout_height="wrap_content"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:padding="24dp">
+            android:padding="28dp">
+
+            <FrameLayout
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:background="@drawable/bg_icon_circle_blue">
+
+                <ImageView
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Mode Istirahat"
+                    android:src="@drawable/ic_moon_rest" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/tvRestTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
                 android:gravity="center"
                 android:text="Pesan dari Orang Tua"
                 android:textColor="@color/text_primary"
@@ -37,8 +52,9 @@
                 android:id="@+id/tvRestMessage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="12dp"
                 android:gravity="center"
+                android:lineSpacingExtra="4dp"
                 android:text="Waktunya istirahat dulu ya!"
                 android:textColor="@color/text_secondary"
                 android:textSize="16sp" />
@@ -46,14 +62,15 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnRestAction"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="24dp"
+                android:layout_height="56dp"
+                android:layout_marginTop="26dp"
                 android:text="Oke, Mengerti"
                 android:textAllCaps="false"
+                android:textColor="@color/white"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 app:backgroundTint="@color/primary_blue"
-                app:cornerRadius="12dp" />
+                app:cornerRadius="16dp" />
 
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>

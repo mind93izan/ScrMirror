@@ -2,6 +2,8 @@ package com.kidwatch.mirror.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -91,6 +93,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupClickListeners() {
+        binding.btnCopyCode.setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("KidWatch Code", prefs.deviceId))
+            Toast.makeText(this, "Kode ${prefs.deviceId} disalin!", Toast.LENGTH_SHORT).show()
+        }
+
         binding.btnRegenerateCode.setOnClickListener {
             if (MirrorStateStore.currentState.isServiceActive) {
                 Toast.makeText(
