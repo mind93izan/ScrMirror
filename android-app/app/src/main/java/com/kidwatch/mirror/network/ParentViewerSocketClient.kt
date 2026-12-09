@@ -2,6 +2,7 @@ package com.kidwatch.mirror.network
 
 import android.os.Handler
 import android.os.Looper
+import com.kidwatch.mirror.crypto.E2eeCrypto
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -28,6 +29,7 @@ data class ChildDeviceInfo(
 
 data class ViewerStreamConfig(
     val codec: String,
+    val e2ee: Boolean,
     val fps: Int,
     val quality: Int,
     val maxWidth: Int,
@@ -56,6 +58,7 @@ class ParentViewerSocketClient(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val isStopped = AtomicBoolean(false)
+    private val e2eeCrypto = E2eeCrypto(deviceId, pin)
 
     @Volatile
     private var webSocket: WebSocket? = null
@@ -127,6 +130,15 @@ class ParentViewerSocketClient(
         })
     }
 
+    fun sendPointer(xNorm: Float, yNorm: Float) {
+        sendJson(JSONObject().apply {
+            put("type", "parent_command")
+            put("command", "pointer")
+            put("x", xNorm.coerceIn(0f, 1f))
+            put("y", yNorm.coerceIn(0f, 1f))
+        })
+    }
+
     fun requestKeyframe() {
         sendJson(JSONObject().apply {
             put("type", "request_keyframe")
@@ -158,6 +170,7 @@ class ParentViewerSocketClient(
                     put("deviceId", deviceId)
                     put("pin", pin)
                     put("supportsH264", true)
+                    put("supportsE2ee", true)
                 }
                 webSocket.send(joinMsg.toString())
 
@@ -168,9 +181,8 @@ class ParentViewerSocketClient(
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 if (isStopped.get() || bytes.size < 2) return
                 val raw = bytes.toByteArray()
-                val frameType = raw[0]
-                val payload = raw.copyOfRange(1, raw.size)
-                onBinaryFrame(frameType, payload, raw.size)
+                val decoded = e2eeCrypto.decryptFramedPacket(raw) ?: return
+                onBinaryFrame(decoded.first, decoded.second, raw.size)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -280,10 +292,11 @@ class ParentViewerSocketClient(
 
     private fun parseStreamConfig(obj: JSONObject?): ViewerStreamConfig {
         if (obj == null) {
-            return ViewerStreamConfig("h264", 24, 60, 540, 900, false, false)
+            return ViewerStreamConfig("h264", true, 24, 60, 540, 900, false, false)
         }
         return ViewerStreamConfig(
             codec = obj.optString("codec", "h264"),
+            e2ee = obj.optBoolean("e2ee", false),
             fps = obj.optInt("fps", 24),
             quality = obj.optInt("quality", 60),
             maxWidth = obj.optInt("maxWidth", 540),

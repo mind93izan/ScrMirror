@@ -146,18 +146,31 @@ function resolveRoomCodec(room) {
   return 'h264';
 }
 
+function resolveRoomE2ee(room) {
+  if (room.viewers.size === 0) return Boolean(room.streamConfig.e2ee);
+  for (const viewer of room.viewers) {
+    if (!viewer.supportsE2ee) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function syncStreamControlToDevice(room, forceKeyframe = false) {
   if (!room.deviceWs || room.deviceWs.readyState !== WebSocket.OPEN) return;
   const activeViewers = room.viewers.size;
   const shouldStream = activeViewers > 0 && !room.streamConfig.paused;
   const activeCodec = resolveRoomCodec(room);
+  const activeE2ee = resolveRoomE2ee(room);
   room.streamConfig.codec = activeCodec;
+  room.streamConfig.e2ee = activeE2ee;
 
   sendJson(room.deviceWs, {
     type: 'stream_control',
     streaming: shouldStream,
     viewerCount: activeViewers,
     codec: activeCodec,
+    e2ee: activeE2ee,
     fps: room.streamConfig.fps,
     quality: room.streamConfig.quality,
     maxWidth: room.streamConfig.maxWidth,
@@ -190,9 +203,11 @@ wss.on('connection', (ws, req) => {
       if (frameBuffer.length < 2) return;
 
       const frameType = frameBuffer[0];
+      // Mask out E2EE bit (0x80) so relay can route/cache keyframes without ever decrypting payload
+      const baseType = frameType & 0x7f;
       room.lastSeenAt = Date.now();
 
-      if (frameType === FRAME_TYPE_H264_KEY || frameType === FRAME_TYPE_JPEG) {
+      if (baseType === FRAME_TYPE_H264_KEY || baseType === FRAME_TYPE_JPEG) {
         room.lastFrame = frameBuffer;
         room.lastFrameAt = room.lastSeenAt;
       }
@@ -201,7 +216,7 @@ wss.on('connection', (ws, req) => {
         if (viewer.readyState !== WebSocket.OPEN) continue;
 
         // Forward audio chunks only when buffer is healthy
-        if (frameType === FRAME_TYPE_AUDIO_PCM) {
+        if (baseType === FRAME_TYPE_AUDIO_PCM) {
           if (viewer.bufferedAmount < MAX_VIEWER_BUFFER_BYTES / 2) {
             viewer.send(frameBuffer, { binary: true });
           }
@@ -210,16 +225,16 @@ wss.on('connection', (ws, req) => {
 
         // Protect viewer memory; if congested on H.264, drop delta frames until next keyframe
         if (viewer.bufferedAmount >= MAX_VIEWER_BUFFER_BYTES) {
-          if (frameType === FRAME_TYPE_H264_DELTA) {
+          if (baseType === FRAME_TYPE_H264_DELTA) {
             viewer.needsKeyframe = true;
           }
           continue;
         }
 
-        if (frameType === FRAME_TYPE_H264_DELTA && viewer.needsKeyframe) {
+        if (baseType === FRAME_TYPE_H264_DELTA && viewer.needsKeyframe) {
           continue;
         }
-        if (frameType === FRAME_TYPE_H264_KEY) {
+        if (baseType === FRAME_TYPE_H264_KEY) {
           viewer.needsKeyframe = false;
         }
 
@@ -306,6 +321,7 @@ wss.on('connection', (ws, req) => {
             viewers: new Set(),
             streamConfig: {
               codec: 'h264',
+              e2ee: false,
               fps: 24,
               quality: 60,
               maxWidth: 540,
@@ -476,6 +492,7 @@ wss.on('connection', (ws, req) => {
         ws.role = 'viewer';
         ws.deviceId = deviceId;
         ws.supportsH264 = Boolean(msg.supportsH264);
+        ws.supportsE2ee = Boolean(msg.supportsE2ee);
         ws.needsKeyframe = ws.supportsH264;
         room.viewers.add(ws);
 
@@ -483,7 +500,9 @@ wss.on('connection', (ws, req) => {
           room.deviceWs && room.deviceWs.readyState === WebSocket.OPEN
         );
         const activeCodec = resolveRoomCodec(room);
+        const activeE2ee = resolveRoomE2ee(room);
         room.streamConfig.codec = activeCodec;
+        room.streamConfig.e2ee = activeE2ee;
 
         sendJson(ws, {
           type: 'joined',
@@ -494,16 +513,19 @@ wss.on('connection', (ws, req) => {
           viewerCount: room.viewers.size
         });
 
-        // Immediately send recent cached keyframe/JPEG if compatible with viewer codec
+        // Immediately send recent cached keyframe/JPEG if compatible with viewer codec & E2EE state
         if (
           room.lastFrame &&
           Date.now() - room.lastFrameAt < 15_000 &&
           ws.readyState === WebSocket.OPEN
         ) {
-          const cachedType = room.lastFrame[0];
+          const cachedHeader = room.lastFrame[0];
+          const cachedBase = cachedHeader & 0x7f;
+          const cachedIsE2ee = (cachedHeader & 0x80) !== 0;
           const compatible =
-            (activeCodec === 'h264' && cachedType === FRAME_TYPE_H264_KEY) ||
-            (activeCodec === 'jpeg' && cachedType === FRAME_TYPE_JPEG);
+            cachedIsE2ee === activeE2ee &&
+            ((activeCodec === 'h264' && cachedBase === FRAME_TYPE_H264_KEY) ||
+              (activeCodec === 'jpeg' && cachedBase === FRAME_TYPE_JPEG));
           if (compatible) {
             ws.needsKeyframe = false;
             ws.send(room.lastFrame, { binary: true });
@@ -594,6 +616,15 @@ wss.on('connection', (ws, req) => {
             online: true,
             deviceInfo: room.deviceInfo,
             viewerCount: room.viewers.size
+          });
+        } else if (command === 'pointer') {
+          const x = Math.min(1, Math.max(0, Number(msg.x) || 0.5));
+          const y = Math.min(1, Math.max(0, Number(msg.y) || 0.5));
+          sendJson(room.deviceWs, {
+            type: 'parent_command',
+            command: 'pointer',
+            x,
+            y
           });
         }
         break;

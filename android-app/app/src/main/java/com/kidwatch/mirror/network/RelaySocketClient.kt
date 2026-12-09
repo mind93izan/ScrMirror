@@ -17,6 +17,7 @@ data class StreamControlConfig(
     val streaming: Boolean,
     val viewerCount: Int,
     val codec: String,
+    val e2ee: Boolean,
     val fps: Int,
     val quality: Int,
     val maxWidth: Int,
@@ -29,7 +30,9 @@ data class ParentCommandMessage(
     val command: String,
     val message: String,
     val enabled: Boolean,
-    val durationMin: Int
+    val durationMin: Int,
+    val x: Float = 0.5f,
+    val y: Float = 0.5f
 )
 
 data class DeviceTelemetrySnapshot(
@@ -205,6 +208,7 @@ class RelaySocketClient(
                                 streaming = json.optBoolean("streaming", false),
                                 viewerCount = json.optInt("viewerCount", 0),
                                 codec = json.optString("codec", "h264"),
+                                e2ee = json.optBoolean("e2ee", false),
                                 fps = json.optInt("fps", 24).coerceIn(2, 30),
                                 quality = json.optInt("quality", 60).coerceIn(20, 85),
                                 maxWidth = json.optInt("maxWidth", 540).coerceIn(320, 1080),
@@ -220,7 +224,9 @@ class RelaySocketClient(
                                 command = json.optString("command", ""),
                                 message = json.optString("message", ""),
                                 enabled = json.optBoolean("enabled", false),
-                                durationMin = json.optInt("durationMin", 0)
+                                durationMin = json.optInt("durationMin", 0),
+                                x = json.optDouble("x", 0.5).toFloat(),
+                                y = json.optDouble("y", 0.5).toFloat()
                             )
                             onParentCommand(cmd)
                         }

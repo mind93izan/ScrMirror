@@ -127,27 +127,30 @@ async function runTests() {
         type: 'join_viewer',
         deviceId: '882910',
         pin: '2580',
-        supportsH264: true
+        supportsH264: true,
+        supportsE2ee: true
       })
     );
 
     const joined = await joinedPromise;
     assert.strictEqual(joined.online, true);
     assert.strictEqual(joined.streamConfig.codec, 'h264');
+    assert.strictEqual(joined.streamConfig.e2ee, true);
 
     const startCtrl = await startH264Promise;
     assert.strictEqual(startCtrl.requestKeyframe, true);
+    assert.strictEqual(startCtrl.e2ee, true);
 
-    // 5. Android sends H.264 Keyframe (0x01) + Delta (0x02) -> Parent receives both intact
-    const fakeH264Key = Buffer.from([0x01, 0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0xe0, 0x1f]);
+    // 5. Android sends E2EE-encrypted H.264 Keyframe (0x81) + Delta (0x82) -> Parent receives exact ciphertext
+    const fakeH264Key = Buffer.from([0x81, 0x01, 0x02, 0x03, 0x04, 0x67, 0x42, 0xe0, 0x1f]);
     const keyPromise = waitForBinaryFrame(viewerWs);
     deviceWs.send(fakeH264Key, { binary: true });
-    assert((await keyPromise).equals(fakeH264Key), 'H.264 keyframe must arrive intact');
+    assert((await keyPromise).equals(fakeH264Key), 'E2EE H.264 keyframe must arrive intact');
 
-    const fakeH264Delta = Buffer.from([0x02, 0x00, 0x00, 0x00, 0x01, 0x41, 0x9a, 0x24]);
+    const fakeH264Delta = Buffer.from([0x82, 0x05, 0x06, 0x07, 0x08, 0x41, 0x9a, 0x24]);
     const deltaPromise = waitForBinaryFrame(viewerWs);
     deviceWs.send(fakeH264Delta, { binary: true });
-    assert((await deltaPromise).equals(fakeH264Delta), 'H.264 delta frame must arrive intact');
+    assert((await deltaPromise).equals(fakeH264Delta), 'E2EE H.264 delta frame must arrive intact');
 
     // 6. Parent switches to HD preset (30 FPS, 1800 kbps)
     const hdCtrlPromise = waitForJsonMessage(
@@ -176,10 +179,20 @@ async function runTests() {
     const audioCtrl = await audioCtrlPromise;
     assert.strictEqual(audioCtrl.audioEnabled, true);
 
-    const fakePcmAudio = Buffer.from([0x03, 0x00, 0x10, 0xff, 0x7f, 0x01, 0x02]);
+    const fakePcmAudio = Buffer.from([0x83, 0x00, 0x10, 0xff, 0x7f, 0x01, 0x02]);
     const audioPacketPromise = waitForBinaryFrame(viewerWs);
     deviceWs.send(fakePcmAudio, { binary: true });
-    assert((await audioPacketPromise).equals(fakePcmAudio), 'Audio PCM packet must arrive intact');
+    assert((await audioPacketPromise).equals(fakePcmAudio), 'E2EE Audio PCM packet must arrive intact');
+
+    // 6b2. Parent sends Remote Guidance Pointer -> Device receives normalized coordinates
+    const pointerPromise = waitForJsonMessage(
+      deviceWs,
+      (m) => m.type === 'parent_command' && m.command === 'pointer'
+    );
+    viewerWs.send(JSON.stringify({ type: 'parent_command', command: 'pointer', x: 0.42, y: 0.73 }));
+    const pointerMsg = await pointerPromise;
+    assert.strictEqual(pointerMsg.x, 0.42);
+    assert.strictEqual(pointerMsg.y, 0.73);
 
     // 6c. Parent sends Call Child notice & Rest Lock -> Device receives & acknowledges
     const notifyCmdPromise = waitForJsonMessage(

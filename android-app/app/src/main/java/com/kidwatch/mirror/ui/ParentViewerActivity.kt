@@ -11,8 +11,11 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.PixelCopy
+import android.view.ScaleGestureDetector
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.WindowManager
@@ -35,6 +38,7 @@ import com.kidwatch.mirror.network.ParentViewerSocketClient
 import com.kidwatch.mirror.network.ViewerStreamConfig
 import com.kidwatch.mirror.viewer.ParentAudioPlayer
 import com.kidwatch.mirror.viewer.ParentH264Decoder
+import com.kidwatch.mirror.viewer.ParentMp4Recorder
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -46,6 +50,7 @@ class ParentViewerActivity : AppCompatActivity() {
     private var socketClient: ParentViewerSocketClient? = null
     private var h264Decoder: ParentH264Decoder? = null
     private var audioPlayer: ParentAudioPlayer? = null
+    private var mp4Recorder: ParentMp4Recorder? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val framesCounter = AtomicInteger(0)
@@ -59,8 +64,17 @@ class ParentViewerActivity : AppCompatActivity() {
     private var isFullscreenBarsHidden = false
     private var latestDeviceInfo: ChildDeviceInfo? = null
     private var latestCodecLabel = "H.264"
+    private var isE2eeActive = false
     private var isDeviceOnline = false
     private var hasShownLowBatteryWarning = false
+
+    // Pinch-to-zoom & pan state
+    private var zoomScale = 1.0f
+    private var panX = 0f
+    private var panY = 0f
+    private var lastTouchX = 0f
+    private var lastTouchY = 0f
+    private var isDraggingPan = false
 
     private val metricsRunnable = object : Runnable {
         override fun run() {
@@ -83,15 +97,20 @@ class ParentViewerActivity : AppCompatActivity() {
         binding.etParentPin.setText(prefs.parentTargetPin)
 
         audioPlayer = ParentAudioPlayer()
+        mp4Recorder = ParentMp4Recorder(applicationContext)
         setupSurfaceAndDecoder()
         setupControls()
         renderFamilyHubList()
     }
 
     override fun onDestroy() {
+        if (mp4Recorder?.isRecording == true) {
+            mp4Recorder?.stopAndSaveToGallery()
+        }
         disconnectAndReset(returnToLogin = false)
         audioPlayer?.stop()
         audioPlayer = null
+        mp4Recorder = null
         h264Decoder?.release()
         h264Decoder = null
         super.onDestroy()
@@ -138,13 +157,118 @@ class ParentViewerActivity : AppCompatActivity() {
             fitSurfaceAspectRatio()
         }
 
-        // Tap video area to toggle fullscreen (hide/show top & bottom bars)
-        binding.videoContainer.setOnClickListener {
-            isFullscreenBarsHidden = !isFullscreenBarsHidden
-            val vis = if (isFullscreenBarsHidden) View.GONE else View.VISIBLE
-            binding.barTopTelemetry.visibility = vis
-            binding.barBottomControls.visibility = vis
+        setupVideoGestures()
+    }
+
+    private fun setupVideoGestures() {
+        val scaleDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    zoomScale = (zoomScale * detector.scaleFactor).coerceIn(1.0f, 3.5f)
+                    if (zoomScale <= 1.01f) {
+                        zoomScale = 1.0f
+                        panX = 0f
+                        panY = 0f
+                    }
+                    applyVideoTransform()
+                    return true
+                }
+            }
+        )
+
+        val gestureDetector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    isFullscreenBarsHidden = !isFullscreenBarsHidden
+                    val vis = if (isFullscreenBarsHidden) View.GONE else View.VISIBLE
+                    binding.barTopTelemetry.visibility = vis
+                    binding.barBottomControls.visibility = vis
+                    return true
+                }
+
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    if (zoomScale > 1.05f) {
+                        zoomScale = 1.0f
+                        panX = 0f
+                        panY = 0f
+                    } else {
+                        zoomScale = 2.2f
+                    }
+                    applyVideoTransform()
+                    return true
+                }
+
+                override fun onLongPress(e: MotionEvent) {
+                    // Long-press on video sends Remote Guidance Pointer to target phone
+                    val target = if (binding.ivJpegFallback.visibility == View.VISIBLE) {
+                        binding.ivJpegFallback
+                    } else {
+                        binding.surfaceViewer
+                    }
+                    if (target.width <= 0 || target.height <= 0) return
+                    val relX = ((e.x - target.left) / target.width).coerceIn(0f, 1f)
+                    val relY = ((e.y - target.top) / target.height).coerceIn(0f, 1f)
+                    socketClient?.sendPointer(relX, relY)
+                    Toast.makeText(
+                        this@ParentViewerActivity,
+                        "Pointer bantuan ditampilkan di layar target!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
+
+        binding.videoContainer.setOnTouchListener { _, event ->
+            scaleDetector.onTouchEvent(event)
+            gestureDetector.onTouchEvent(event)
+
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastTouchX = event.x
+                    lastTouchY = event.y
+                    isDraggingPan = true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (isDraggingPan && !scaleDetector.isInProgress && zoomScale > 1.0f) {
+                        panX += (event.x - lastTouchX)
+                        panY += (event.y - lastTouchY)
+                        applyVideoTransform()
+                    }
+                    lastTouchX = event.x
+                    lastTouchY = event.y
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isDraggingPan = false
+                }
+            }
+            true
         }
+    }
+
+    private fun applyVideoTransform() {
+        val target = if (binding.ivJpegFallback.visibility == View.VISIBLE) {
+            binding.ivJpegFallback
+        } else {
+            binding.surfaceViewer
+        }
+        val maxPanX = (target.width * (zoomScale - 1f)) / 2f
+        val maxPanY = (target.height * (zoomScale - 1f)) / 2f
+        panX = panX.coerceIn(-maxPanX, maxPanX)
+        panY = panY.coerceIn(-maxPanY, maxPanY)
+
+        binding.surfaceViewer.scaleX = zoomScale
+        binding.surfaceViewer.scaleY = zoomScale
+        binding.surfaceViewer.translationX = panX
+        binding.surfaceViewer.translationY = panY
+
+        binding.ivJpegFallback.scaleX = zoomScale
+        binding.ivJpegFallback.scaleY = zoomScale
+        binding.ivJpegFallback.translationX = panX
+        binding.ivJpegFallback.translationY = panY
     }
 
     private fun setupControls() {
@@ -158,6 +282,10 @@ class ParentViewerActivity : AppCompatActivity() {
 
         binding.btnParentScreenshot.setOnClickListener {
             captureScreenshotToGallery()
+        }
+
+        binding.btnParentRecord.setOnClickListener {
+            toggleMp4Recording()
         }
 
         binding.btnParentDisconnect.setOnClickListener {
@@ -473,6 +601,7 @@ class ParentViewerActivity : AppCompatActivity() {
                 isDeviceOnline = online
                 latestDeviceInfo = info
                 latestCodecLabel = if (cfg.codec == "h264") "H.264" else "JPEG"
+                isE2eeActive = cfg.e2ee
                 prefs.saveChildProfile(
                     SavedChildProfile(
                         deviceId = deviceId,
@@ -509,6 +638,7 @@ class ParentViewerActivity : AppCompatActivity() {
             },
             onConfigUpdated = { cfg ->
                 latestCodecLabel = if (cfg.codec == "h264") "H.264" else "JPEG"
+                isE2eeActive = cfg.e2ee
                 applyStreamConfig(cfg)
             },
             onChildAck = { message, restLocked ->
@@ -526,10 +656,12 @@ class ParentViewerActivity : AppCompatActivity() {
                                 binding.surfaceViewer.visibility = View.VISIBLE
                             }
                         }
+                        mp4Recorder?.writeH264Packet(payload, isKeyframe = true)
                         h264Decoder?.submitPacket(payload, isKeyframe = true)
                     }
 
                     ScreenCaptureEngine.FRAME_TYPE_H264_DELTA -> {
+                        mp4Recorder?.writeH264Packet(payload, isKeyframe = false)
                         h264Decoder?.submitPacket(payload, isKeyframe = false)
                     }
 
@@ -608,9 +740,28 @@ class ParentViewerActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleMp4Recording() {
+        val recorder = mp4Recorder ?: return
+        if (recorder.isRecording) {
+            val saved = recorder.stopAndSaveToGallery()
+            binding.btnParentRecord.text = "REC"
+            Toast.makeText(
+                this,
+                if (saved) "Rekaman MP4 disimpan ke Galeri (Movies/KidWatch)." else "Rekaman kosong / gagal disimpan.",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            recorder.start(currentVideoWidth, currentVideoHeight)
+            socketClient?.requestKeyframe()
+            binding.btnParentRecord.text = "Stop"
+            Toast.makeText(this, "Merekam video MP4...", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun updateMetricsBanner(fps: Int, kbps: Double) {
         val info = latestDeviceInfo
-        val statusText = if (isDeviceOnline) "LIVE $latestCodecLabel" else "OFFLINE"
+        val e2eeTag = if (isE2eeActive) " E2EE" else ""
+        val statusText = if (isDeviceOnline) "LIVE $latestCodecLabel$e2eeTag" else "OFFLINE"
         val battText = if (info != null) {
             val bolt = if (info.charging) " ⚡" else ""
             "Baterai ${info.battery}%$bolt"
@@ -652,6 +803,14 @@ class ParentViewerActivity : AppCompatActivity() {
 
     private fun disconnectAndReset(returnToLogin: Boolean) {
         mainHandler.removeCallbacks(metricsRunnable)
+        if (mp4Recorder?.isRecording == true) {
+            mp4Recorder?.stopAndSaveToGallery()
+            binding.btnParentRecord.text = "REC"
+        }
+        zoomScale = 1.0f
+        panX = 0f
+        panY = 0f
+        applyVideoTransform()
         audioPlayer?.stop()
         socketClient?.stop()
         socketClient = null

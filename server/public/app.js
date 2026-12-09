@@ -54,14 +54,16 @@
   const lblCurrentApp = document.getElementById('lblCurrentApp');
   const listTopApps = document.getElementById('listTopApps');
 
-  // WebCodecs H.264 capability check
+  // WebCodecs H.264 & WebCrypto E2EE capability check
   const browserSupportsWebCodecs =
     typeof window.VideoDecoder === 'function' &&
     typeof window.EncodedVideoChunk === 'function';
+  const browserSupportsE2ee = Boolean(window.crypto && window.crypto.subtle);
 
   // State
   let ws = null;
   let credentials = null;
+  let e2eeCryptoKey = null;
   let shouldReconnect = false;
   let reconnectTimer = null;
   let pingInterval = null;
@@ -393,13 +395,38 @@
     }
   }
 
-  function handleBinaryFrame(arrayBuffer) {
+  async function deriveE2eeKey(deviceId, pin) {
+    if (!browserSupportsE2ee) return null;
+    const raw = new TextEncoder().encode(`kidwatch-e2ee-v1:${deviceId}:${pin}`);
+    const hash = await window.crypto.subtle.digest('SHA-256', raw);
+    return window.crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['decrypt']);
+  }
+
+  async function handleBinaryFrame(arrayBuffer) {
     bytesThisSecond += arrayBuffer.byteLength;
     if (arrayBuffer.byteLength < 2) return;
 
     const bytes = new Uint8Array(arrayBuffer);
-    const frameType = bytes[0];
-    const payload = bytes.subarray(1);
+    const header = bytes[0];
+    const isEncrypted = (header & 0x80) !== 0;
+    const frameType = header & 0x7f;
+    let payload = bytes.subarray(1);
+
+    if (isEncrypted) {
+      if (!e2eeCryptoKey || payload.byteLength < 29) return;
+      try {
+        const iv = payload.subarray(0, 12);
+        const cipher = payload.subarray(12);
+        const decrypted = await window.crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv },
+          e2eeCryptoKey,
+          cipher
+        );
+        payload = new Uint8Array(decrypted);
+      } catch {
+        return;
+      }
+    }
 
     if (frameType === FRAME_TYPE_H264_KEY || frameType === FRAME_TYPE_H264_DELTA) {
       decodeH264Packet(frameType, payload);
@@ -428,14 +455,16 @@
     ws = new WebSocket(buildWsUrl());
     ws.binaryType = 'arraybuffer';
 
-    ws.onopen = () => {
+    ws.onopen = async () => {
       if (!credentials) return;
+      e2eeCryptoKey = await deriveE2eeKey(credentials.deviceId, credentials.pin);
       ws.send(
         JSON.stringify({
           type: 'join_viewer',
           deviceId: credentials.deviceId,
           pin: credentials.pin,
-          supportsH264: browserSupportsWebCodecs
+          supportsH264: browserSupportsWebCodecs,
+          supportsE2ee: Boolean(e2eeCryptoKey)
         })
       );
 
@@ -488,8 +517,9 @@
           syncConfigUI(msg.streamConfig);
 
           const codecLabel = msg.streamConfig?.codec === 'h264' ? 'H.264' : 'JPEG';
+          const e2eeLabel = msg.streamConfig?.e2ee ? ' • E2EE' : '';
           if (deviceOnline) {
-            setBadge('live', `LIVE • ${codecLabel}`);
+            setBadge('live', `LIVE • ${codecLabel}${e2eeLabel}`);
             if (!hasRenderedFrame && !isPaused) {
               stageOverlay.classList.remove('hidden');
               overlayText.textContent = 'Memulai stream layar dari HP anak...';
@@ -712,6 +742,17 @@
     } else {
       document.exitFullscreen?.();
     }
+  });
+
+  // Click on canvas sends remote guidance pointer to target device
+  canvas.addEventListener('click', (e) => {
+    if (!ws || ws.readyState !== WebSocket.OPEN || !hasRenderedFrame) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    ws.send(JSON.stringify({ type: 'parent_command', command: 'pointer', x, y }));
+    lblCommandStatus.textContent = 'Pointer bantuan ditampilkan di layar perangkat.';
   });
 
   // 1-second FPS & bandwidth meter

@@ -23,12 +23,14 @@ import androidx.core.app.NotificationCompat
 import com.kidwatch.mirror.R
 import com.kidwatch.mirror.capture.AudioPlaybackCaptureEngine
 import com.kidwatch.mirror.capture.ScreenCaptureEngine
+import com.kidwatch.mirror.crypto.E2eeCrypto
 import com.kidwatch.mirror.data.AppPrefs
 import com.kidwatch.mirror.data.UsageStatsHelper
 import com.kidwatch.mirror.network.DeviceTelemetrySnapshot
 import com.kidwatch.mirror.network.ParentCommandMessage
 import com.kidwatch.mirror.network.RelaySocketClient
 import com.kidwatch.mirror.ui.MainActivity
+import com.kidwatch.mirror.ui.RemotePointerOverlay
 import com.kidwatch.mirror.ui.RestLockActivity
 
 class ScreenMirrorService : Service() {
@@ -36,7 +38,12 @@ class ScreenMirrorService : Service() {
     private var captureEngine: ScreenCaptureEngine? = null
     private var audioEngine: AudioPlaybackCaptureEngine? = null
     private var socketClient: RelaySocketClient? = null
+    private var e2eeCrypto: E2eeCrypto? = null
+    private var pointerOverlay: RemotePointerOverlay? = null
     private var isReceiverRegistered = false
+
+    @Volatile
+    private var isE2eeActive = false
 
     @Volatile
     private var isRestLocked = false
@@ -206,11 +213,16 @@ class ScreenMirrorService : Service() {
             )
         )
 
+        val crypto = E2eeCrypto(prefs.deviceId, prefs.pin)
+        e2eeCrypto = crypto
+        pointerOverlay = RemotePointerOverlay(applicationContext)
+
         val engine = ScreenCaptureEngine(
             context = applicationContext,
             mediaProjection = mediaProjection,
             onEncodedPacket = { packetBytes, isKeyframe ->
-                socketClient?.sendBinaryPacket(packetBytes, isKeyframe)
+                val outBytes = if (isE2eeActive) crypto.encryptFramedPacket(packetBytes) else packetBytes
+                socketClient?.sendBinaryPacket(outBytes, isKeyframe)
             },
             onProjectionStopped = {
                 stopMirroringAndSelf(
@@ -228,7 +240,8 @@ class ScreenMirrorService : Service() {
             context = applicationContext,
             mediaProjection = mediaProjection,
             onAudioPacket = { audioPacket ->
-                socketClient?.sendBinaryPacket(audioPacket, isKeyframe = false)
+                val outBytes = if (isE2eeActive) crypto.encryptFramedPacket(audioPacket) else audioPacket
+                socketClient?.sendBinaryPacket(outBytes, isKeyframe = false)
             }
         )
         audioEngine = audio
@@ -253,6 +266,7 @@ class ScreenMirrorService : Service() {
             },
             onStreamControl = { cfg ->
                 lastStreamControl = cfg
+                isE2eeActive = cfg.e2ee
                 val effectiveStreaming = cfg.streaming && isScreenInteractive
                 engine.updateStreamConfig(
                     streaming = effectiveStreaming,
@@ -267,12 +281,13 @@ class ScreenMirrorService : Service() {
 
                 if (effectiveStreaming) {
                     val modeLabel = if (cfg.codec == "h264") "H.264" else "JPEG"
+                    val e2eeLabel = if (cfg.e2ee) " E2EE" else ""
                     val audioLabel = if (cfg.audioEnabled) " + Audio" else ""
                     updateNotification(getString(R.string.notif_streaming))
                     MirrorStateStore.update(
                         MirrorUiState(
                             status = MirrorStatus.STREAMING,
-                            detailMessage = "LIVE ($modeLabel$audioLabel): Layar sedang dipantau (${cfg.fps} FPS • ${cfg.maxWidth}p).",
+                            detailMessage = "LIVE ($modeLabel$e2eeLabel$audioLabel): ${cfg.fps} FPS • ${cfg.maxWidth}p.",
                             viewerCount = cfg.viewerCount
                         )
                     )
@@ -398,6 +413,11 @@ class ScreenMirrorService : Service() {
                     socketClient?.sendTelemetryUpdate()
                 }
             }
+
+            "pointer" -> {
+                val dims = captureEngine?.getRawScreenDimensions() ?: Pair(1080, 2400)
+                pointerOverlay?.showAtNormalized(cmd.x, cmd.y, dims.first, dims.second)
+            }
         }
     }
 
@@ -473,6 +493,10 @@ class ScreenMirrorService : Service() {
         }
         audioEngine?.stop()
         audioEngine = null
+        pointerOverlay?.dismiss()
+        pointerOverlay = null
+        e2eeCrypto = null
+        isE2eeActive = false
         socketClient?.stop()
         socketClient = null
         captureEngine?.stop()
