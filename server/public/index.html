@@ -159,6 +159,9 @@
           </div>
 
           <div class="action-buttons">
+            <button type="button" id="btnAudio" class="btn btn-secondary">
+              Suara: Mati
+            </button>
             <button type="button" id="btnPause" class="btn btn-secondary">
               Jeda Stream
             </button>
@@ -169,6 +172,37 @@
               Layar Penuh
             </button>
           </div>
+        </div>
+
+        <!-- Parent Actions: Call Child & Rest Lock -->
+        <div class="card">
+          <h4>Kontrol Orang Tua</h4>
+          <div class="notify-row">
+            <input
+              id="inputNoticeMsg"
+              type="text"
+              placeholder="Pesan ke HP anak (mis. Makan dulu yuk!)"
+              maxlength="180"
+            />
+            <button type="button" id="btnSendNotice" class="btn btn-primary btn-sm">
+              Kirim
+            </button>
+          </div>
+          <button type="button" id="btnRestLock" class="btn btn-warning btn-block" style="margin-top: 10px;">
+            Kunci Mode Istirahat
+          </button>
+          <p id="lblCommandStatus" class="muted" style="margin-top: 8px;"></p>
+        </div>
+
+        <!-- Screen Time & Active App -->
+        <div class="card">
+          <h4>Aktivitas &amp; Screen Time Hari Ini</h4>
+          <p class="muted" style="margin-bottom: 10px;">
+            Sedang dibuka: <strong id="lblCurrentApp" style="color: #f1f5f9;">-</strong>
+          </p>
+          <ul id="listTopApps" class="app-usage-list">
+            <li class="muted">Belum ada data penggunaan aplikasi.</li>
+          </ul>
         </div>
       </aside>
     </main>

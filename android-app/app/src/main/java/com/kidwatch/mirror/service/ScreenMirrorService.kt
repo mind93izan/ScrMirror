@@ -15,21 +15,39 @@ import android.content.res.Configuration
 import android.media.projection.MediaProjectionManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.kidwatch.mirror.R
+import com.kidwatch.mirror.capture.AudioPlaybackCaptureEngine
 import com.kidwatch.mirror.capture.ScreenCaptureEngine
 import com.kidwatch.mirror.data.AppPrefs
+import com.kidwatch.mirror.data.UsageStatsHelper
 import com.kidwatch.mirror.network.DeviceTelemetrySnapshot
+import com.kidwatch.mirror.network.ParentCommandMessage
 import com.kidwatch.mirror.network.RelaySocketClient
 import com.kidwatch.mirror.ui.MainActivity
+import com.kidwatch.mirror.ui.RestLockActivity
 
 class ScreenMirrorService : Service() {
 
     private var captureEngine: ScreenCaptureEngine? = null
+    private var audioEngine: AudioPlaybackCaptureEngine? = null
     private var socketClient: RelaySocketClient? = null
     private var isReceiverRegistered = false
+
+    @Volatile
+    private var isRestLocked = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val telemetryRunnable = object : Runnable {
+        override fun run() {
+            socketClient?.sendTelemetryUpdate()
+            mainHandler.postDelayed(this, 15_000L)
+        }
+    }
 
     private val systemEventsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -45,6 +63,16 @@ class ScreenMirrorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CHILD_ACK) {
+            val event = intent.getStringExtra(EXTRA_ACK_EVENT) ?: "ack"
+            val message = intent.getStringExtra(EXTRA_ACK_MESSAGE) ?: ""
+            val restLocked = intent.getBooleanExtra(EXTRA_ACK_REST_LOCKED, false)
+            isRestLocked = restLocked
+            socketClient?.sendChildAck(event, message, restLocked)
+            socketClient?.sendTelemetryUpdate()
+            return START_STICKY
+        }
+
         if (intent?.action == ACTION_STOP) {
             stopMirroringAndSelf(
                 MirrorUiState(
@@ -145,6 +173,15 @@ class ScreenMirrorService : Service() {
         captureEngine = engine
         engine.start()
 
+        val audio = AudioPlaybackCaptureEngine(
+            context = applicationContext,
+            mediaProjection = mediaProjection,
+            onAudioPacket = { audioPacket ->
+                socketClient?.sendBinaryPacket(audioPacket, isKeyframe = false)
+            }
+        )
+        audioEngine = audio
+
         val relay = RelaySocketClient(
             wsUrl = wsUrl,
             deviceId = prefs.deviceId,
@@ -157,7 +194,7 @@ class ScreenMirrorService : Service() {
                     MirrorStateStore.update(
                         MirrorUiState(
                             status = MirrorStatus.STANDBY,
-                            detailMessage = "Terhubung (Standby Hemat Kuota — 0 KB/s sampai Orang Tua membuka browser).",
+                            detailMessage = "Terhubung (Standby Hemat Kuota — 0 KB/s sampai Orang Tua membuka pemantau).",
                             viewerCount = 0
                         )
                     )
@@ -173,14 +210,16 @@ class ScreenMirrorService : Service() {
                     bitrateKbps = cfg.bitrateKbps,
                     requestKeyframe = cfg.requestKeyframe
                 )
+                audio.setEnabled(cfg.streaming && cfg.audioEnabled)
 
                 if (cfg.streaming) {
                     val modeLabel = if (cfg.codec == "h264") "H.264" else "JPEG"
+                    val audioLabel = if (cfg.audioEnabled) " + Audio" else ""
                     updateNotification(getString(R.string.notif_streaming))
                     MirrorStateStore.update(
                         MirrorUiState(
                             status = MirrorStatus.STREAMING,
-                            detailMessage = "LIVE ($modeLabel): Layar sedang dipantau (${cfg.fps} FPS • ${cfg.maxWidth}p).",
+                            detailMessage = "LIVE ($modeLabel$audioLabel): Layar sedang dipantau (${cfg.fps} FPS • ${cfg.maxWidth}p).",
                             viewerCount = cfg.viewerCount
                         )
                     )
@@ -189,14 +228,18 @@ class ScreenMirrorService : Service() {
                     MirrorStateStore.update(
                         MirrorUiState(
                             status = MirrorStatus.STANDBY,
-                            detailMessage = "Terhubung (Standby Hemat Kuota — menunggu Orang Tua membuka dashboard).",
+                            detailMessage = "Terhubung (Standby Hemat Kuota — menunggu Orang Tua membuka pemantau).",
                             viewerCount = cfg.viewerCount
                         )
                     )
                 }
             },
+            onParentCommand = { cmd ->
+                mainHandler.post { handleParentCommand(cmd) }
+            },
             onReconnecting = { reason ->
-                // Pause hardware encoder while offline to save battery
+                // Pause hardware encoder & audio while offline to save battery
+                audio.setEnabled(false)
                 engine.updateStreamConfig(
                     streaming = false,
                     codec = "h264",
@@ -227,6 +270,8 @@ class ScreenMirrorService : Service() {
         relay.start()
 
         registerSystemEvents()
+        mainHandler.removeCallbacks(telemetryRunnable)
+        mainHandler.postDelayed(telemetryRunnable, 15_000L)
         return START_REDELIVER_INTENT
     }
 
@@ -256,13 +301,90 @@ class ScreenMirrorService : Service() {
         val isScreenOn = powerManager.isInteractive
 
         val (width, height) = engine.getRawScreenDimensions()
+        val usage = UsageStatsHelper.readTodayScreenTime(applicationContext)
         return DeviceTelemetrySnapshot(
             battery = batteryPct,
             charging = isCharging,
             screenOn = isScreenOn,
             width = width,
-            height = height
+            height = height,
+            currentApp = usage.currentApp,
+            topApps = usage.topApps,
+            restLocked = isRestLocked
         )
+    }
+
+    private fun handleParentCommand(cmd: ParentCommandMessage) {
+        when (cmd.command) {
+            "notify" -> {
+                showParentAlertNotification("Pesan Orang Tua", cmd.message, RestLockActivity.MODE_NOTIFY)
+                launchRestLockScreen(RestLockActivity.MODE_NOTIFY, cmd.message)
+            }
+
+            "lock_rest" -> {
+                isRestLocked = cmd.enabled
+                if (cmd.enabled) {
+                    showParentAlertNotification("Mode Istirahat Aktif", cmd.message, RestLockActivity.MODE_LOCK_REST)
+                    launchRestLockScreen(RestLockActivity.MODE_LOCK_REST, cmd.message)
+                } else {
+                    sendBroadcast(
+                        Intent(RestLockActivity.ACTION_DISMISS_REST_LOCK).setPackage(packageName)
+                    )
+                    socketClient?.sendChildAck("rest_unlocked", "Mode Istirahat dibuka oleh Orang Tua.", false)
+                }
+                socketClient?.sendTelemetryUpdate()
+            }
+        }
+    }
+
+    private fun launchRestLockScreen(mode: String, message: String) {
+        val intent = Intent(this, RestLockActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(RestLockActivity.EXTRA_MODE, mode)
+            putExtra(RestLockActivity.EXTRA_MESSAGE, message)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showParentAlertNotification(title: String, message: String, mode: String) {
+        val alertChannelId = "kidwatch_parent_alerts"
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(
+                alertChannelId,
+                "Pesan & Mode Istirahat Orang Tua",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            nm.createNotificationChannel(ch)
+        }
+
+        val intent = Intent(this, RestLockActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(RestLockActivity.EXTRA_MODE, mode)
+            putExtra(RestLockActivity.EXTRA_MESSAGE, message)
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            2042,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notif = NotificationCompat.Builder(this, alertChannelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .setFullScreenIntent(pi, true)
+            .build()
+
+        nm.notify(2042, notif)
     }
 
     private fun registerSystemEvents() {
@@ -276,6 +398,7 @@ class ScreenMirrorService : Service() {
     }
 
     private fun cleanupResources() {
+        mainHandler.removeCallbacks(telemetryRunnable)
         if (isReceiverRegistered) {
             try {
                 unregisterReceiver(systemEventsReceiver)
@@ -283,6 +406,8 @@ class ScreenMirrorService : Service() {
             }
             isReceiverRegistered = false
         }
+        audioEngine?.stop()
+        audioEngine = null
         socketClient?.stop()
         socketClient = null
         captureEngine?.stop()
@@ -349,7 +474,11 @@ class ScreenMirrorService : Service() {
 
         const val ACTION_START = "com.kidwatch.mirror.ACTION_START"
         const val ACTION_STOP = "com.kidwatch.mirror.ACTION_STOP"
+        const val ACTION_CHILD_ACK = "com.kidwatch.mirror.ACTION_CHILD_ACK"
         const val EXTRA_RESULT_CODE = "extra_result_code"
         const val EXTRA_RESULT_DATA = "extra_result_data"
+        const val EXTRA_ACK_EVENT = "extra_ack_event"
+        const val EXTRA_ACK_MESSAGE = "extra_ack_message"
+        const val EXTRA_ACK_REST_LOCKED = "extra_ack_rest_locked"
     }
 }

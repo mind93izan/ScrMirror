@@ -211,12 +211,26 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Optional Permission: Usage Stats for Screen Time -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnUsagePermission"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="14dp"
+            android:text="Aktifkan Izin Screen Time (Opsional)"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp"
+            app:cornerRadius="10dp"
+            app:strokeColor="@color/border_subtle" />
+
         <!-- Primary Action Button -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnToggleMirror"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="12dp"
             android:text="Mulai Bagikan Layar"
             android:textAllCaps="false"
             android:textSize="16sp"

@@ -167,6 +167,80 @@ async function runTests() {
     const hdCtrl = await hdCtrlPromise;
     assert.strictEqual(hdCtrl.fps, 30);
 
+    // 6b. Parent enables screen audio -> Android receives audioEnabled:true and streams 0x03 PCM packet
+    const audioCtrlPromise = waitForJsonMessage(
+      deviceWs,
+      (m) => m.type === 'stream_control' && m.audioEnabled === true
+    );
+    viewerWs.send(JSON.stringify({ type: 'update_stream_config', audioEnabled: true }));
+    const audioCtrl = await audioCtrlPromise;
+    assert.strictEqual(audioCtrl.audioEnabled, true);
+
+    const fakePcmAudio = Buffer.from([0x03, 0x00, 0x10, 0xff, 0x7f, 0x01, 0x02]);
+    const audioPacketPromise = waitForBinaryFrame(viewerWs);
+    deviceWs.send(fakePcmAudio, { binary: true });
+    assert((await audioPacketPromise).equals(fakePcmAudio), 'Audio PCM packet must arrive intact');
+
+    // 6c. Parent sends Call Child notice & Rest Lock -> Device receives & acknowledges
+    const notifyCmdPromise = waitForJsonMessage(
+      deviceWs,
+      (m) => m.type === 'parent_command' && m.command === 'notify'
+    );
+    viewerWs.send(
+      JSON.stringify({ type: 'parent_command', command: 'notify', message: 'Makan dulu yuk!' })
+    );
+    const notifyCmd = await notifyCmdPromise;
+    assert.strictEqual(notifyCmd.message, 'Makan dulu yuk!');
+
+    const ackPromise = waitForJsonMessage(viewerWs, (m) => m.type === 'child_ack');
+    deviceWs.send(
+      JSON.stringify({
+        type: 'child_ack',
+        event: 'notice_read',
+        message: 'Anak menekan Oke',
+        restLocked: false
+      })
+    );
+    const ack = await ackPromise;
+    assert.strictEqual(ack.event, 'notice_read');
+
+    const lockCmdPromise = waitForJsonMessage(
+      deviceWs,
+      (m) => m.type === 'parent_command' && m.command === 'lock_rest' && m.enabled === true
+    );
+    viewerWs.send(
+      JSON.stringify({
+        type: 'parent_command',
+        command: 'lock_rest',
+        enabled: true,
+        message: 'Waktunya istirahat!'
+      })
+    );
+    await lockCmdPromise;
+
+    // 6d. Device sends Screen Time & Active App telemetry -> Viewer receives it
+    const telemetryPromise = waitForJsonMessage(
+      viewerWs,
+      (m) => m.type === 'device_status' && m.deviceInfo.currentApp === 'YouTube'
+    );
+    deviceWs.send(
+      JSON.stringify({
+        type: 'device_telemetry',
+        battery: 82,
+        charging: false,
+        screenOn: true,
+        currentApp: 'YouTube',
+        topApps: [
+          { name: 'YouTube', minutes: 45 },
+          { name: 'Roblox', minutes: 30 }
+        ],
+        restLocked: true
+      })
+    );
+    const telemetryMsg = await telemetryPromise;
+    assert.strictEqual(telemetryMsg.deviceInfo.topApps.length, 2);
+    assert.strictEqual(telemetryMsg.deviceInfo.restLocked, true);
+
     // 7. Legacy browser without WebCodecs joins -> room automatically falls back to JPEG
     const legacyViewerWs = new WebSocket(wsUrl);
     await new Promise((resolve) => legacyViewerWs.once('open', resolve));

@@ -2,7 +2,16 @@ package com.kidwatch.mirror.data
 
 import android.content.Context
 import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.random.Random
+
+data class SavedChildProfile(
+    val deviceId: String,
+    val label: String,
+    val serverUrl: String,
+    val pin: String
+)
 
 class AppPrefs(context: Context) {
 
@@ -57,6 +66,53 @@ class AppPrefs(context: Context) {
             prefs.edit().putString(KEY_PARENT_TARGET_PIN, value.trim()).apply()
         }
 
+    fun getSavedChildren(): List<SavedChildProfile> {
+        val raw = prefs.getString(KEY_FAMILY_HUB_LIST, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val result = mutableListOf<SavedChildProfile>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                result.add(
+                    SavedChildProfile(
+                        deviceId = obj.optString("deviceId", ""),
+                        label = obj.optString("label", "HP Anak"),
+                        serverUrl = obj.optString("serverUrl", ""),
+                        pin = obj.optString("pin", "")
+                    )
+                )
+            }
+            result.filter { it.deviceId.isNotBlank() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveChildProfile(profile: SavedChildProfile) {
+        val list = getSavedChildren().toMutableList()
+        list.removeAll { it.deviceId.equals(profile.deviceId, ignoreCase = true) }
+        list.add(0, profile)
+        writeSavedChildren(list.take(10))
+    }
+
+    fun removeChildProfile(deviceId: String) {
+        val list = getSavedChildren().filterNot { it.deviceId.equals(deviceId, ignoreCase = true) }
+        writeSavedChildren(list)
+    }
+
+    private fun writeSavedChildren(list: List<SavedChildProfile>) {
+        val arr = JSONArray()
+        for (item in list) {
+            arr.put(JSONObject().apply {
+                put("deviceId", item.deviceId)
+                put("label", item.label)
+                put("serverUrl", item.serverUrl)
+                put("pin", item.pin)
+            })
+        }
+        prefs.edit().putString(KEY_FAMILY_HUB_LIST, arr.toString()).apply()
+    }
+
     fun regenerateDeviceCode(): String {
         val next = generateSixDigitCode()
         deviceId = next
@@ -71,6 +127,7 @@ class AppPrefs(context: Context) {
         private const val KEY_PARENT_SERVER_URL = "parent_server_url"
         private const val KEY_PARENT_TARGET_DEVICE = "parent_target_device_id"
         private const val KEY_PARENT_TARGET_PIN = "parent_target_pin"
+        private const val KEY_FAMILY_HUB_LIST = "family_hub_children"
 
         fun generateSixDigitCode(): String {
             return Random.nextInt(100_000, 999_999).toString()

@@ -2,6 +2,7 @@
   const FRAME_TYPE_JPEG = 0x00;
   const FRAME_TYPE_H264_KEY = 0x01;
   const FRAME_TYPE_H264_DELTA = 0x02;
+  const FRAME_TYPE_AUDIO_PCM = 0x03;
 
   const PRESETS = {
     eco: { maxWidth: 360, quality: 45, fps: 15, bitrateKbps: 400 },
@@ -41,9 +42,17 @@
   const presetButtons = document.querySelectorAll('.preset-btn');
   const rangeFps = document.getElementById('rangeFps');
   const lblFpsTarget = document.getElementById('lblFpsTarget');
+  const btnAudio = document.getElementById('btnAudio');
   const btnPause = document.getElementById('btnPause');
   const btnScreenshot = document.getElementById('btnScreenshot');
   const btnFullscreen = document.getElementById('btnFullscreen');
+
+  const inputNoticeMsg = document.getElementById('inputNoticeMsg');
+  const btnSendNotice = document.getElementById('btnSendNotice');
+  const btnRestLock = document.getElementById('btnRestLock');
+  const lblCommandStatus = document.getElementById('lblCommandStatus');
+  const lblCurrentApp = document.getElementById('lblCurrentApp');
+  const listTopApps = document.getElementById('listTopApps');
 
   // WebCodecs H.264 capability check
   const browserSupportsWebCodecs =
@@ -57,8 +66,14 @@
   let reconnectTimer = null;
   let pingInterval = null;
   let isPaused = false;
+  let isAudioEnabled = false;
+  let isRestLocked = false;
   let deviceOnline = false;
   let hasRenderedFrame = false;
+
+  // Web Audio API player for 16kHz mono 16-bit PCM screen audio
+  let audioCtx = null;
+  let nextAudioPlayTime = 0;
 
   // JPEG fallback renderer state
   let isRenderingJpeg = false;
@@ -124,14 +139,35 @@
     } else {
       screenOffBanner.classList.add('hidden');
     }
+
+    isRestLocked = Boolean(info.restLocked);
+    btnRestLock.textContent = isRestLocked ? 'Buka Kunci Istirahat' : 'Kunci Mode Istirahat';
+    btnRestLock.classList.toggle('active', isRestLocked);
+
+    lblCurrentApp.textContent = info.currentApp ? info.currentApp : '-';
+    if (Array.isArray(info.topApps) && info.topApps.length > 0) {
+      listTopApps.innerHTML = '';
+      info.topApps.forEach((app) => {
+        const li = document.createElement('li');
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = app.name || 'Aplikasi';
+        const minSpan = document.createElement('strong');
+        minSpan.textContent = `${app.minutes || 0} mnt`;
+        li.appendChild(nameSpan);
+        li.appendChild(minSpan);
+        listTopApps.appendChild(li);
+      });
+    }
   }
 
   function syncConfigUI(cfg) {
     if (!cfg) return;
     isPaused = Boolean(cfg.paused);
+    isAudioEnabled = Boolean(cfg.audioEnabled);
     rangeFps.value = cfg.fps || 24;
     lblFpsTarget.textContent = `${cfg.fps || 24} FPS`;
     btnPause.textContent = isPaused ? 'Lanjutkan Stream' : 'Jeda Stream';
+    btnAudio.textContent = isAudioEnabled ? 'Suara: Aktif' : 'Suara: Mati';
 
     presetButtons.forEach((btn) => {
       const p = PRESETS[btn.dataset.preset];
@@ -321,6 +357,42 @@
     }
   }
 
+  function playPcmAudioChunk(pcmBytes) {
+    if (!isAudioEnabled || pcmBytes.byteLength < 2) return;
+    try {
+      if (!audioCtx) {
+        const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtxClass) return;
+        audioCtx = new AudioCtxClass({ sampleRate: 16000 });
+        nextAudioPlayTime = audioCtx.currentTime;
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      const sampleCount = Math.floor(pcmBytes.byteLength / 2);
+      const buffer = audioCtx.createBuffer(1, sampleCount, 16000);
+      const channel = buffer.getChannelData(0);
+      const view = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, sampleCount * 2);
+      for (let i = 0; i < sampleCount; i++) {
+        channel[i] = view.getInt16(i * 2, true) / 32768;
+      }
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(audioCtx.destination);
+
+      const now = audioCtx.currentTime;
+      if (nextAudioPlayTime < now || nextAudioPlayTime - now > 0.35) {
+        nextAudioPlayTime = now + 0.04;
+      }
+      src.start(nextAudioPlayTime);
+      nextAudioPlayTime += buffer.duration;
+    } catch {
+      // Ignore audio glitch
+    }
+  }
+
   function handleBinaryFrame(arrayBuffer) {
     bytesThisSecond += arrayBuffer.byteLength;
     if (arrayBuffer.byteLength < 2) return;
@@ -334,6 +406,8 @@
     } else if (frameType === FRAME_TYPE_JPEG) {
       pendingJpegBlob = new Blob([payload], { type: 'image/jpeg' });
       requestAnimationFrame(renderNextJpegBlob);
+    } else if (frameType === FRAME_TYPE_AUDIO_PCM) {
+      playPcmAudioChunk(payload);
     }
   }
 
@@ -454,6 +528,21 @@
           break;
         }
 
+        case 'child_ack': {
+          lblCommandStatus.textContent = msg.message || 'Konfirmasi diterima dari HP anak.';
+          if (msg.restLocked !== undefined) {
+            isRestLocked = Boolean(msg.restLocked);
+            btnRestLock.textContent = isRestLocked ? 'Buka Kunci Istirahat' : 'Kunci Mode Istirahat';
+            btnRestLock.classList.toggle('active', isRestLocked);
+          }
+          break;
+        }
+
+        case 'command_error': {
+          lblCommandStatus.textContent = msg.message || 'Perintah gagal dikirim.';
+          break;
+        }
+
         case 'force_disconnect': {
           shouldReconnect = false;
           returnToLogin(msg.message || 'Sesi berakhir. Silakan login kembali.');
@@ -567,8 +656,45 @@
     sendConfigUpdate({ fps: Number(rangeFps.value) });
   });
 
+  btnAudio.addEventListener('click', () => {
+    const nextAudio = !isAudioEnabled;
+    if (nextAudio && !audioCtx) {
+      const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtxClass) {
+        audioCtx = new AudioCtxClass({ sampleRate: 16000 });
+        nextAudioPlayTime = audioCtx.currentTime;
+      }
+    }
+    sendConfigUpdate({ audioEnabled: nextAudio });
+  });
+
   btnPause.addEventListener('click', () => {
     sendConfigUpdate({ paused: !isPaused });
+  });
+
+  btnSendNotice.addEventListener('click', () => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const text = inputNoticeMsg.value.trim() || 'Orang tua memanggilmu!';
+    ws.send(JSON.stringify({ type: 'parent_command', command: 'notify', message: text }));
+    lblCommandStatus.textContent = `Pesan dikirim: "${text}"`;
+    inputNoticeMsg.value = '';
+  });
+
+  btnRestLock.addEventListener('click', () => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const nextLock = !isRestLocked;
+    ws.send(
+      JSON.stringify({
+        type: 'parent_command',
+        command: 'lock_rest',
+        enabled: nextLock,
+        message: 'Waktunya istirahat / belajar dulu ya!',
+        durationMin: 0
+      })
+    );
+    lblCommandStatus.textContent = nextLock
+      ? 'Mengaktifkan Mode Istirahat di HP anak...'
+      : 'Membuka Kunci Mode Istirahat di HP anak...';
   });
 
   btnScreenshot.addEventListener('click', () => {

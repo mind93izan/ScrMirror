@@ -8,14 +8,23 @@ import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
+import com.kidwatch.mirror.R
+import com.kidwatch.mirror.capture.AudioPlaybackCaptureEngine
 import com.kidwatch.mirror.capture.ScreenCaptureEngine
 import com.kidwatch.mirror.data.AppPrefs
+import com.kidwatch.mirror.data.SavedChildProfile
 import com.kidwatch.mirror.databinding.ActivityParentViewerBinding
 import com.kidwatch.mirror.network.ChildDeviceInfo
 import com.kidwatch.mirror.network.ParentViewerSocketClient
 import com.kidwatch.mirror.network.ViewerStreamConfig
+import com.kidwatch.mirror.viewer.ParentAudioPlayer
 import com.kidwatch.mirror.viewer.ParentH264Decoder
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -27,6 +36,7 @@ class ParentViewerActivity : AppCompatActivity() {
 
     private var socketClient: ParentViewerSocketClient? = null
     private var h264Decoder: ParentH264Decoder? = null
+    private var audioPlayer: ParentAudioPlayer? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val framesCounter = AtomicInteger(0)
@@ -35,6 +45,8 @@ class ParentViewerActivity : AppCompatActivity() {
     private var currentVideoWidth = 540
     private var currentVideoHeight = 1200
     private var isPaused = false
+    private var isAudioEnabled = false
+    private var isRestLocked = false
     private var isFullscreenBarsHidden = false
     private var latestDeviceInfo: ChildDeviceInfo? = null
     private var latestCodecLabel = "H.264"
@@ -60,12 +72,16 @@ class ParentViewerActivity : AppCompatActivity() {
         binding.etParentDeviceId.setText(prefs.parentTargetDeviceId)
         binding.etParentPin.setText(prefs.parentTargetPin)
 
+        audioPlayer = ParentAudioPlayer()
         setupSurfaceAndDecoder()
         setupControls()
+        renderFamilyHubList()
     }
 
     override fun onDestroy() {
         disconnectAndReset(returnToLogin = false)
+        audioPlayer?.stop()
+        audioPlayer = null
         h264Decoder?.release()
         h264Decoder = null
         super.onDestroy()
@@ -163,6 +179,120 @@ class ParentViewerActivity : AppCompatActivity() {
         binding.btnPauseStream.setOnClickListener {
             socketClient?.updateStreamConfig(paused = !isPaused)
         }
+
+        binding.btnParentAudio.setOnClickListener {
+            val nextAudio = !isAudioEnabled
+            socketClient?.updateStreamConfig(audioEnabled = nextAudio)
+        }
+
+        binding.btnParentNotify.setOnClickListener {
+            showSendNoticeDialog()
+        }
+
+        binding.btnParentRestLock.setOnClickListener {
+            val nextLock = !isRestLocked
+            socketClient?.sendRestLock(
+                enabled = nextLock,
+                message = "Waktunya istirahat / belajar dulu ya!"
+            )
+            Toast.makeText(
+                this,
+                if (nextLock) "Mengaktifkan Mode Istirahat di HP anak..." else "Membuka Mode Istirahat...",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        binding.btnParentScreenTime.setOnClickListener {
+            showScreenTimeDialog()
+        }
+    }
+
+    private fun renderFamilyHubList() {
+        val saved = prefs.getSavedChildren()
+        binding.containerSavedChildren.removeAllViews()
+        if (saved.isEmpty()) {
+            binding.layoutFamilyHub.visibility = View.GONE
+            return
+        }
+
+        binding.layoutFamilyHub.visibility = View.VISIBLE
+        val marginBottom = (8 * resources.displayMetrics.density).toInt()
+        for (profile in saved) {
+            val btn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "${profile.label}  (#${profile.deviceId})"
+                isAllCaps = false
+                setTextColor(getColor(R.color.text_primary))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = marginBottom
+                }
+                setOnClickListener {
+                    binding.etParentServerUrl.setText(profile.serverUrl)
+                    binding.etParentDeviceId.setText(profile.deviceId)
+                    binding.etParentPin.setText(profile.pin)
+                    startViewerSession()
+                }
+                setOnLongClickListener {
+                    AlertDialog.Builder(this@ParentViewerActivity)
+                        .setTitle("Hapus dari Family Hub?")
+                        .setMessage("Hapus ${profile.label} (#${profile.deviceId}) dari daftar cepat?")
+                        .setPositiveButton("Hapus") { _, _ ->
+                            prefs.removeChildProfile(profile.deviceId)
+                            renderFamilyHubList()
+                        }
+                        .setNegativeButton("Batal", null)
+                        .show()
+                    true
+                }
+            }
+            binding.containerSavedChildren.addView(btn)
+        }
+    }
+
+    private fun showSendNoticeDialog() {
+        val input = EditText(this).apply {
+            hint = "Contoh: Makan dulu yuk!"
+            setSingleLine(true)
+        }
+        val container = FrameLayout(this).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Kirim Pesan ke HP Anak")
+            .setMessage("Pesan akan muncul di layar HP anak disertai suara notifikasi.")
+            .setView(container)
+            .setPositiveButton("Kirim") { _, _ ->
+                val text = input.text.toString().trim().ifEmpty { "Orang tua memanggilmu!" }
+                socketClient?.sendParentNotice(text)
+                Toast.makeText(this, "Pesan dikirim ke HP anak.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun showScreenTimeDialog() {
+        val info = latestDeviceInfo
+        val sb = StringBuilder()
+        sb.append("Sedang dibuka: ")
+        sb.append(if (info?.currentApp.isNullOrBlank()) "-" else info?.currentApp)
+        sb.append("\n\nScreen Time Hari Ini:\n")
+        val apps = info?.topApps.orEmpty()
+        if (apps.isEmpty()) {
+            sb.append("Belum ada data (pastikan Izin Screen Time diaktifkan di HP anak).")
+        } else {
+            for (app in apps) {
+                sb.append("• ${app.name}: ${app.minutes} menit\n")
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Aktivitas & Screen Time")
+            .setMessage(sb.toString().trim())
+            .setPositiveButton("Tutup", null)
+            .show()
     }
 
     private fun startViewerSession() {
@@ -209,6 +339,14 @@ class ParentViewerActivity : AppCompatActivity() {
                 isDeviceOnline = online
                 latestDeviceInfo = info
                 latestCodecLabel = if (cfg.codec == "h264") "H.264" else "JPEG"
+                prefs.saveChildProfile(
+                    SavedChildProfile(
+                        deviceId = deviceId,
+                        label = info.deviceName.ifBlank { "HP Anak" },
+                        serverUrl = rawUrl,
+                        pin = pin
+                    )
+                )
                 applyDeviceInfo(info)
                 applyStreamConfig(cfg)
 
@@ -238,6 +376,11 @@ class ParentViewerActivity : AppCompatActivity() {
             onConfigUpdated = { cfg ->
                 latestCodecLabel = if (cfg.codec == "h264") "H.264" else "JPEG"
                 applyStreamConfig(cfg)
+            },
+            onChildAck = { message, restLocked ->
+                isRestLocked = restLocked
+                binding.btnParentRestLock.text = if (isRestLocked) "Buka Kunci" else "Istirahat"
+                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             },
             onBinaryFrame = { frameType, payload, totalBytes ->
                 bytesCounter.addAndGet(totalBytes.toLong())
@@ -270,6 +413,10 @@ class ParentViewerActivity : AppCompatActivity() {
                             }
                         }
                     }
+
+                    AudioPlaybackCaptureEngine.FRAME_TYPE_AUDIO_PCM -> {
+                        audioPlayer?.enqueuePcm(payload)
+                    }
                 }
             },
             onJoinError = { message ->
@@ -288,8 +435,11 @@ class ParentViewerActivity : AppCompatActivity() {
     }
 
     private fun applyDeviceInfo(info: ChildDeviceInfo) {
-        binding.tvChildTitle.text = "${info.deviceName} (${info.model})"
+        val activeAppSuffix = if (info.currentApp.isNotBlank()) " • ${info.currentApp}" else ""
+        binding.tvChildTitle.text = "${info.deviceName}$activeAppSuffix"
         binding.tvScreenOffBadge.visibility = if (info.screenOn) View.GONE else View.VISIBLE
+        isRestLocked = info.restLocked
+        binding.btnParentRestLock.text = if (isRestLocked) "Buka Kunci" else "Istirahat"
         if (info.width > 0 && info.height > 0 && currentVideoWidth == 540 && currentVideoHeight == 1200) {
             currentVideoWidth = info.width
             currentVideoHeight = info.height
@@ -299,7 +449,10 @@ class ParentViewerActivity : AppCompatActivity() {
 
     private fun applyStreamConfig(cfg: ViewerStreamConfig) {
         isPaused = cfg.paused
+        isAudioEnabled = cfg.audioEnabled
+        audioPlayer?.setEnabled(!isPaused && isAudioEnabled)
         binding.btnPauseStream.text = if (isPaused) "Lanjut" else "Jeda"
+        binding.btnParentAudio.text = if (isAudioEnabled) "Suara: On" else "Suara: Off"
         if (isPaused) {
             binding.tvStageOverlay.visibility = View.VISIBLE
             binding.tvStageOverlay.text = "Stream dijeda (kuota HP anak hemat 100%)."
@@ -350,6 +503,7 @@ class ParentViewerActivity : AppCompatActivity() {
 
     private fun disconnectAndReset(returnToLogin: Boolean) {
         mainHandler.removeCallbacks(metricsRunnable)
+        audioPlayer?.stop()
         socketClient?.stop()
         socketClient = null
         h264Decoder?.resetForReconnect()
@@ -364,6 +518,7 @@ class ParentViewerActivity : AppCompatActivity() {
             binding.barBottomControls.visibility = View.VISIBLE
             binding.layoutParentStage.visibility = View.GONE
             binding.layoutParentLogin.visibility = View.VISIBLE
+            renderFamilyHubList()
         }
     }
 

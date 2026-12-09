@@ -508,8 +508,58 @@ body {
   gap: 8px;
 }
 
-#btnFullscreen {
-  grid-column: span 2;
+.btn-warning {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.btn-warning:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.28);
+}
+
+.btn-warning.active {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.notify-row {
+  display: flex;
+  gap: 8px;
+}
+
+.notify-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: #0d1527;
+  color: var(--text);
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.notify-row input:focus {
+  border-color: var(--primary);
+}
+
+.app-usage-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.app-usage-list li {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #0d1527;
+  border: 1px solid var(--border);
 }
 
 @media (max-width: 900px) {

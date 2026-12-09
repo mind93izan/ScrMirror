@@ -9,6 +9,7 @@ import android.content.res.ColorStateList
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -19,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.kidwatch.mirror.R
 import com.kidwatch.mirror.data.AppPrefs
+import com.kidwatch.mirror.data.UsageStatsHelper
 import com.kidwatch.mirror.databinding.ActivityMainBinding
 import com.kidwatch.mirror.service.MirrorStateStore
 import com.kidwatch.mirror.service.MirrorStatus
@@ -34,10 +36,10 @@ class MainActivity : AppCompatActivity() {
         renderUiState(state)
     }
 
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
+    private val permissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        // Proceed to screen capture request regardless of optional notification toast
+        // Proceed to screen capture request (audio & notifications degrade gracefully if denied)
         requestScreenCapturePermission()
     }
 
@@ -73,6 +75,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         MirrorStateStore.addListener(stateListener)
+        updateUsagePermissionButton()
     }
 
     override fun onStop() {
@@ -99,6 +102,18 @@ class MainActivity : AppCompatActivity() {
             }
             val newCode = prefs.regenerateDeviceCode()
             binding.tvDeviceCode.text = newCode
+        }
+
+        binding.btnUsagePermission.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(
+                    this,
+                    "Buka Pengaturan -> Akses Penggunaan -> Aktifkan KidWatch.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
 
         binding.btnToggleMirror.setOnClickListener {
@@ -132,15 +147,37 @@ class MainActivity : AppCompatActivity() {
         prefs.deviceName = deviceName
         prefs.pin = pin
 
+        val neededPermissions = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 this,
                 Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            neededPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            neededPermissions.add(Manifest.permission.RECORD_AUDIO)
+        }
+
+        if (neededPermissions.isNotEmpty()) {
+            permissionsLauncher.launch(neededPermissions.toTypedArray())
         } else {
             requestScreenCapturePermission()
+        }
+    }
+
+    private fun updateUsagePermissionButton() {
+        val granted = UsageStatsHelper.hasUsagePermission(this)
+        binding.btnUsagePermission.text = if (granted) {
+            "Izin Screen Time: Aktif"
+        } else {
+            "Aktifkan Izin Screen Time (Opsional)"
         }
     }
 

@@ -21,7 +21,15 @@ data class StreamControlConfig(
     val quality: Int,
     val maxWidth: Int,
     val bitrateKbps: Int,
+    val audioEnabled: Boolean,
     val requestKeyframe: Boolean
+)
+
+data class ParentCommandMessage(
+    val command: String,
+    val message: String,
+    val enabled: Boolean,
+    val durationMin: Int
 )
 
 data class DeviceTelemetrySnapshot(
@@ -29,7 +37,10 @@ data class DeviceTelemetrySnapshot(
     val charging: Boolean,
     val screenOn: Boolean,
     val width: Int,
-    val height: Int
+    val height: Int,
+    val currentApp: String = "",
+    val topApps: List<com.kidwatch.mirror.data.AppUsageEntry> = emptyList(),
+    val restLocked: Boolean = false
 )
 
 class RelaySocketClient(
@@ -40,6 +51,7 @@ class RelaySocketClient(
     private val telemetryProvider: () -> DeviceTelemetrySnapshot,
     private val onConnectedStandby: (viewerCount: Int) -> Unit,
     private val onStreamControl: (StreamControlConfig) -> Unit,
+    private val onParentCommand: (ParentCommandMessage) -> Unit,
     private val onReconnecting: (reason: String) -> Unit,
     private val onFatalError: (message: String) -> Unit
 ) {
@@ -97,6 +109,13 @@ class RelaySocketClient(
     fun sendTelemetryUpdate() {
         val ws = webSocket ?: return
         val snap = telemetryProvider()
+        val appsArray = org.json.JSONArray()
+        for (entry in snap.topApps) {
+            appsArray.put(JSONObject().apply {
+                put("name", entry.name)
+                put("minutes", entry.minutes)
+            })
+        }
         val payload = JSONObject().apply {
             put("type", "device_telemetry")
             put("battery", snap.battery)
@@ -104,6 +123,20 @@ class RelaySocketClient(
             put("screenOn", snap.screenOn)
             put("width", snap.width)
             put("height", snap.height)
+            put("currentApp", snap.currentApp)
+            put("topApps", appsArray)
+            put("restLocked", snap.restLocked)
+        }
+        ws.send(payload.toString())
+    }
+
+    fun sendChildAck(event: String, message: String, restLocked: Boolean) {
+        val ws = webSocket ?: return
+        val payload = JSONObject().apply {
+            put("type", "child_ack")
+            put("event", event)
+            put("message", message)
+            put("restLocked", restLocked)
         }
         ws.send(payload.toString())
     }
@@ -133,6 +166,13 @@ class RelaySocketClient(
                 reconnectAttempt = 0
 
                 val snap = telemetryProvider()
+                val appsArray = org.json.JSONArray()
+                for (entry in snap.topApps) {
+                    appsArray.put(JSONObject().apply {
+                        put("name", entry.name)
+                        put("minutes", entry.minutes)
+                    })
+                }
                 val registerMsg = JSONObject().apply {
                     put("type", "register_device")
                     put("deviceId", deviceId)
@@ -145,6 +185,9 @@ class RelaySocketClient(
                     put("screenOn", snap.screenOn)
                     put("width", snap.width)
                     put("height", snap.height)
+                    put("currentApp", snap.currentApp)
+                    put("topApps", appsArray)
+                    put("restLocked", snap.restLocked)
                 }
                 webSocket.send(registerMsg.toString())
 
@@ -177,9 +220,20 @@ class RelaySocketClient(
                                 quality = json.optInt("quality", 60).coerceIn(20, 85),
                                 maxWidth = json.optInt("maxWidth", 540).coerceIn(320, 1080),
                                 bitrateKbps = json.optInt("bitrateKbps", 900).coerceIn(250, 4000),
+                                audioEnabled = json.optBoolean("audioEnabled", false),
                                 requestKeyframe = json.optBoolean("requestKeyframe", false)
                             )
                             onStreamControl(config)
+                        }
+
+                        "parent_command" -> {
+                            val cmd = ParentCommandMessage(
+                                command = json.optString("command", ""),
+                                message = json.optString("message", ""),
+                                enabled = json.optBoolean("enabled", false),
+                                durationMin = json.optInt("durationMin", 0)
+                            )
+                            onParentCommand(cmd)
                         }
                     }
                 } catch (_: Exception) {

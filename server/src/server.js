@@ -59,6 +59,7 @@ const MAX_VIEWER_BUFFER_BYTES = 1024 * 1024; // 1 MB backpressure threshold
 const FRAME_TYPE_JPEG = 0x00;
 const FRAME_TYPE_H264_KEY = 0x01;
 const FRAME_TYPE_H264_DELTA = 0x02;
+const FRAME_TYPE_AUDIO_PCM = 0x03;
 
 function normalizeDeviceId(raw) {
   return String(raw || '')
@@ -161,6 +162,7 @@ function syncStreamControlToDevice(room, forceKeyframe = false) {
     quality: room.streamConfig.quality,
     maxWidth: room.streamConfig.maxWidth,
     bitrateKbps: room.streamConfig.bitrateKbps,
+    audioEnabled: Boolean(shouldStream && room.streamConfig.audioEnabled),
     requestKeyframe: Boolean(forceKeyframe && shouldStream)
   });
 }
@@ -197,6 +199,14 @@ wss.on('connection', (ws, req) => {
 
       for (const viewer of room.viewers) {
         if (viewer.readyState !== WebSocket.OPEN) continue;
+
+        // Forward audio chunks only when buffer is healthy
+        if (frameType === FRAME_TYPE_AUDIO_PCM) {
+          if (viewer.bufferedAmount < MAX_VIEWER_BUFFER_BYTES / 2) {
+            viewer.send(frameBuffer, { binary: true });
+          }
+          continue;
+        }
 
         // Protect viewer memory; if congested on H.264, drop delta frames until next keyframe
         if (viewer.bufferedAmount >= MAX_VIEWER_BUFFER_BYTES) {
@@ -280,7 +290,10 @@ wss.on('connection', (ws, req) => {
           screenOn: msg.screenOn !== false,
           width: clamp(msg.width, 100, 4320, 1080),
           height: clamp(msg.height, 100, 4320, 2400),
-          orientation: msg.width > msg.height ? 'landscape' : 'portrait'
+          orientation: msg.width > msg.height ? 'landscape' : 'portrait',
+          currentApp: String(msg.currentApp || '').slice(0, 80),
+          topApps: Array.isArray(msg.topApps) ? msg.topApps.slice(0, 8) : [],
+          restLocked: Boolean(msg.restLocked)
         };
 
         if (!room) {
@@ -297,6 +310,7 @@ wss.on('connection', (ws, req) => {
               quality: 60,
               maxWidth: 540,
               bitrateKbps: 900,
+              audioEnabled: false,
               paused: false
             },
             lastFrame: null,
@@ -371,12 +385,43 @@ wss.on('connection', (ws, req) => {
           room.deviceInfo.orientation =
             room.deviceInfo.width > room.deviceInfo.height ? 'landscape' : 'portrait';
         }
+        if (msg.currentApp !== undefined) {
+          room.deviceInfo.currentApp = String(msg.currentApp || '').slice(0, 80);
+        }
+        if (Array.isArray(msg.topApps)) {
+          room.deviceInfo.topApps = msg.topApps.slice(0, 8).map((item) => ({
+            name: String(item?.name || '').slice(0, 60),
+            minutes: clamp(item?.minutes, 0, 1440, 0)
+          }));
+        }
+        if (msg.restLocked !== undefined) {
+          room.deviceInfo.restLocked = Boolean(msg.restLocked);
+        }
 
         broadcastToViewers(room, {
           type: 'device_status',
           online: true,
           deviceInfo: room.deviceInfo,
           viewerCount: room.viewers.size
+        });
+        break;
+      }
+
+      case 'child_ack': {
+        if (ws.role !== 'device' || !ws.deviceId) return;
+        const room = rooms.get(ws.deviceId);
+        if (!room || room.deviceWs !== ws) return;
+
+        if (msg.restLocked !== undefined) {
+          room.deviceInfo.restLocked = Boolean(msg.restLocked);
+        }
+
+        broadcastToViewers(room, {
+          type: 'child_ack',
+          event: String(msg.event || '').slice(0, 40),
+          message: String(msg.message || '').slice(0, 160),
+          restLocked: room.deviceInfo.restLocked,
+          ts: Date.now()
         });
         break;
       }
@@ -499,6 +544,9 @@ wss.on('connection', (ws, req) => {
         if (msg.paused !== undefined) {
           room.streamConfig.paused = Boolean(msg.paused);
         }
+        if (msg.audioEnabled !== undefined) {
+          room.streamConfig.audioEnabled = Boolean(msg.audioEnabled);
+        }
 
         broadcastToViewers(room, {
           type: 'stream_config_updated',
@@ -506,6 +554,48 @@ wss.on('connection', (ws, req) => {
         });
 
         syncStreamControlToDevice(room, true);
+        break;
+      }
+
+      case 'parent_command': {
+        if (ws.role !== 'viewer' || !ws.deviceId) return;
+        const room = rooms.get(ws.deviceId);
+        if (!room || !room.viewers.has(ws)) return;
+        if (!room.deviceWs || room.deviceWs.readyState !== WebSocket.OPEN) {
+          sendJson(ws, {
+            type: 'command_error',
+            message: 'HP anak sedang offline, perintah tidak terkirim.'
+          });
+          return;
+        }
+
+        const command = String(msg.command || '');
+        if (command === 'notify') {
+          const text = String(msg.message || 'Orang tua memanggilmu!').trim().slice(0, 200);
+          sendJson(room.deviceWs, {
+            type: 'parent_command',
+            command: 'notify',
+            message: text
+          });
+        } else if (command === 'lock_rest') {
+          const enabled = Boolean(msg.enabled);
+          const text = String(msg.message || 'Waktunya istirahat / belajar dulu ya!').trim().slice(0, 200);
+          const durationMin = clamp(msg.durationMin, 0, 480, 0);
+          room.deviceInfo.restLocked = enabled;
+          sendJson(room.deviceWs, {
+            type: 'parent_command',
+            command: 'lock_rest',
+            enabled,
+            message: text,
+            durationMin
+          });
+          broadcastToViewers(room, {
+            type: 'device_status',
+            online: true,
+            deviceInfo: room.deviceInfo,
+            viewerCount: room.viewers.size
+          });
+        }
         break;
       }
 
