@@ -44,6 +44,28 @@ export class RoomRelay extends DurableObject {
       });
     }
 
+    if (url.pathname === "/status") {
+      const rawIds = url.searchParams.get("ids") || "";
+      const ids = rawIds
+        .split(",")
+        .map((s) => normalizeDeviceId(s))
+        .filter((s) => s.length >= 4)
+        .slice(0, 12);
+      const statuses = {};
+      for (const id of ids) {
+        const room = this.rooms.get(id);
+        const online = Boolean(room && room.deviceWs);
+        statuses[id] = {
+          online,
+          deviceName: room?.deviceInfo?.deviceName || "",
+          battery: room?.deviceInfo?.battery ?? -1,
+          charging: Boolean(room?.deviceInfo?.charging),
+          screenOn: room?.deviceInfo?.screenOn !== false,
+        };
+      }
+      return Response.json({ statuses, timestamp: Date.now() });
+    }
+
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected WebSocket upgrade", { status: 426 });
     }
@@ -109,6 +131,7 @@ export class RoomRelay extends DurableObject {
     if (!room.deviceWs) return;
     const viewerCount = room.viewers.size;
     const shouldStream = viewerCount > 0 && !room.streamConfig.paused;
+    const shouldAudio = viewerCount > 0 && Boolean(room.streamConfig.audioEnabled);
     room.streamConfig.codec = this.resolveRoomCodec(room);
     room.streamConfig.e2ee = this.resolveRoomE2ee(room);
 
@@ -122,7 +145,7 @@ export class RoomRelay extends DurableObject {
       quality: room.streamConfig.quality,
       maxWidth: room.streamConfig.maxWidth,
       bitrateKbps: room.streamConfig.bitrateKbps,
-      audioEnabled: Boolean(shouldStream && room.streamConfig.audioEnabled),
+      audioEnabled: shouldAudio,
       requestKeyframe: Boolean(forceKeyframe && shouldStream),
     });
   }
@@ -487,7 +510,7 @@ export class RoomRelay extends DurableObject {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/ws" || url.pathname === "/health") {
+    if (url.pathname === "/ws" || url.pathname === "/health" || url.pathname === "/status") {
       const id = env.ROOM_RELAY.idFromName("global-hub");
       const stub = env.ROOM_RELAY.get(id);
       return stub.fetch(request);

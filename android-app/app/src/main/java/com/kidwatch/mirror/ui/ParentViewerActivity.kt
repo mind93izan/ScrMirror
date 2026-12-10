@@ -34,11 +34,18 @@ import com.kidwatch.mirror.data.AppPrefs
 import com.kidwatch.mirror.data.SavedChildProfile
 import com.kidwatch.mirror.databinding.ActivityParentViewerBinding
 import com.kidwatch.mirror.network.ChildDeviceInfo
+import com.kidwatch.mirror.network.NetworkClientFactory
 import com.kidwatch.mirror.network.ParentViewerSocketClient
 import com.kidwatch.mirror.network.ViewerStreamConfig
 import com.kidwatch.mirror.viewer.ParentAudioPlayer
 import com.kidwatch.mirror.viewer.ParentH264Decoder
 import com.kidwatch.mirror.viewer.ParentMp4Recorder
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Request
+import okhttp3.Response
+import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -51,6 +58,7 @@ class ParentViewerActivity : AppCompatActivity() {
     private var h264Decoder: ParentH264Decoder? = null
     private var audioPlayer: ParentAudioPlayer? = null
     private var mp4Recorder: ParentMp4Recorder? = null
+    private val statusHttpClient by lazy { NetworkClientFactory.createWebSocketClient(30) }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val framesCounter = AtomicInteger(0)
@@ -292,6 +300,11 @@ class ParentViewerActivity : AppCompatActivity() {
             disconnectAndReset(returnToLogin = true)
         }
 
+        // Tap title bar to quick-switch between saved devices (multi-device)
+        binding.tvChildTitle.setOnClickListener {
+            showQuickDeviceSwitcher()
+        }
+
         binding.btnPresetEco.setOnClickListener {
             socketClient?.updateStreamConfig(
                 maxWidth = 360,
@@ -469,6 +482,24 @@ class ParentViewerActivity : AppCompatActivity() {
         }
     }
 
+    private fun showQuickDeviceSwitcher() {
+        val saved = prefs.getSavedChildren()
+        if (saved.size < 2) return
+        val labels = saved.map { "${it.label} (#${it.deviceId})" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Pindah Perangkat")
+            .setItems(labels) { _, which ->
+                val target = saved[which]
+                disconnectAndReset(returnToLogin = false)
+                binding.etParentServerUrl.setText(target.serverUrl)
+                binding.etParentDeviceId.setText(target.deviceId)
+                binding.etParentPin.setText(target.pin)
+                startViewerSession()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
     private fun renderFamilyHubList() {
         val saved = prefs.getSavedChildren()
         binding.containerSavedChildren.removeAllViews()
@@ -479,6 +510,8 @@ class ParentViewerActivity : AppCompatActivity() {
 
         binding.layoutFamilyHub.visibility = View.VISIBLE
         val marginBottom = (8 * resources.displayMetrics.density).toInt()
+        val buttonMap = HashMap<String, Pair<SavedChildProfile, MaterialButton>>()
+
         for (profile in saved) {
             val btn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = "${profile.label}  (#${profile.deviceId})"
@@ -498,7 +531,7 @@ class ParentViewerActivity : AppCompatActivity() {
                 }
                 setOnLongClickListener {
                     AlertDialog.Builder(this@ParentViewerActivity)
-                        .setTitle("Hapus dari Family Hub?")
+                        .setTitle("Hapus Perangkat Tersimpan?")
                         .setMessage("Hapus ${profile.label} (#${profile.deviceId}) dari daftar cepat?")
                         .setPositiveButton("Hapus") { _, _ ->
                             prefs.removeChildProfile(profile.deviceId)
@@ -510,6 +543,66 @@ class ParentViewerActivity : AppCompatActivity() {
                 }
             }
             binding.containerSavedChildren.addView(btn)
+            buttonMap[profile.deviceId.uppercase()] = Pair(profile, btn)
+        }
+
+        refreshSavedDevicesStatus(saved, buttonMap)
+    }
+
+    private fun refreshSavedDevicesStatus(
+        saved: List<SavedChildProfile>,
+        buttonMap: Map<String, Pair<SavedChildProfile, MaterialButton>>
+    ) {
+        val byServer = saved.groupBy { toHttpBaseUrl(it.serverUrl) }
+        for ((baseUrl, profiles) in byServer) {
+            if (baseUrl.isBlank()) continue
+            val idsParam = profiles.joinToString(",") { it.deviceId.uppercase() }
+            val req = try {
+                Request.Builder().url("$baseUrl/status?ids=$idsParam").build()
+            } catch (_: Exception) {
+                continue
+            }
+            statusHttpClient.newCall(req).enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    // Leave default labels
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use { resp ->
+                        if (!resp.isSuccessful) return
+                        val body = resp.body?.string() ?: return
+                        try {
+                            val statuses = JSONObject(body).optJSONObject("statuses") ?: return
+                            mainHandler.post {
+                                for (p in profiles) {
+                                    val entry = buttonMap[p.deviceId.uppercase()] ?: continue
+                                    val st = statuses.optJSONObject(p.deviceId.uppercase()) ?: continue
+                                    val online = st.optBoolean("online", false)
+                                    val batt = st.optInt("battery", -1)
+                                    val dot = if (online) "● Online" else "○ Offline"
+                                    val battPart = if (online && batt >= 0) " • $batt%" else ""
+                                    entry.second.text = "${p.label} (#${p.deviceId})  $dot$battPart"
+                                }
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            })
+        }
+    }
+
+    private fun toHttpBaseUrl(rawUrl: String): String {
+        val cleaned = rawUrl.trim().trimEnd('/')
+        if (cleaned.isEmpty()) return ""
+        return when {
+            cleaned.startsWith("https://", ignoreCase = true) ||
+                cleaned.startsWith("http://", ignoreCase = true) -> cleaned.removeSuffix("/ws")
+            cleaned.startsWith("wss://", ignoreCase = true) ->
+                ("https://" + cleaned.substringAfter("://")).removeSuffix("/ws")
+            cleaned.startsWith("ws://", ignoreCase = true) ->
+                ("http://" + cleaned.substringAfter("://")).removeSuffix("/ws")
+            else -> "https://$cleaned".removeSuffix("/ws")
         }
     }
 
@@ -731,12 +824,17 @@ class ParentViewerActivity : AppCompatActivity() {
     private fun applyStreamConfig(cfg: ViewerStreamConfig) {
         isPaused = cfg.paused
         isAudioEnabled = cfg.audioEnabled
-        audioPlayer?.setEnabled(!isPaused && isAudioEnabled)
+        // Allow screen playback audio even when video is paused (Audio-Only low-data mode)
+        audioPlayer?.setEnabled(isAudioEnabled)
         binding.btnPauseStream.text = if (isPaused) "Lanjut" else "Jeda"
         binding.btnParentAudio.text = if (isAudioEnabled) "Suara: On" else "Suara: Off"
         if (isPaused) {
             binding.tvStageOverlay.visibility = View.VISIBLE
-            binding.tvStageOverlay.text = "Stream dijeda (kuota HP anak hemat 100%)."
+            binding.tvStageOverlay.text = if (isAudioEnabled) {
+                "Video dijeda (Mode Suara Saja aktif — hemat kuota)."
+            } else {
+                "Stream dijeda (hemat kuota 100%)."
+            }
         }
     }
 

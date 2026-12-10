@@ -22,6 +22,29 @@ app.get('/health', (_req, res) => {
   });
 });
 
+// Multi-device quick status endpoint (online/battery summary for saved devices)
+app.get('/status', (req, res) => {
+  const rawIds = String(req.query.ids || '');
+  const ids = rawIds
+    .split(',')
+    .map((s) => normalizeDeviceId(s))
+    .filter((s) => s.length >= 4)
+    .slice(0, 12);
+  const statuses = {};
+  for (const id of ids) {
+    const room = rooms.get(id);
+    const online = Boolean(room && room.deviceWs && room.deviceWs.readyState === WebSocket.OPEN);
+    statuses[id] = {
+      online,
+      deviceName: room?.deviceInfo?.deviceName || '',
+      battery: room?.deviceInfo?.battery ?? -1,
+      charging: Boolean(room?.deviceInfo?.charging),
+      screenOn: room?.deviceInfo?.screenOn !== false
+    };
+  }
+  res.json({ statuses, timestamp: Date.now() });
+});
+
 const server = http.createServer(app);
 const wss = new WebSocketServer({
   server,
@@ -160,6 +183,7 @@ function syncStreamControlToDevice(room, forceKeyframe = false) {
   if (!room.deviceWs || room.deviceWs.readyState !== WebSocket.OPEN) return;
   const activeViewers = room.viewers.size;
   const shouldStream = activeViewers > 0 && !room.streamConfig.paused;
+  const shouldAudio = activeViewers > 0 && Boolean(room.streamConfig.audioEnabled);
   const activeCodec = resolveRoomCodec(room);
   const activeE2ee = resolveRoomE2ee(room);
   room.streamConfig.codec = activeCodec;
@@ -175,7 +199,7 @@ function syncStreamControlToDevice(room, forceKeyframe = false) {
     quality: room.streamConfig.quality,
     maxWidth: room.streamConfig.maxWidth,
     bitrateKbps: room.streamConfig.bitrateKbps,
-    audioEnabled: Boolean(shouldStream && room.streamConfig.audioEnabled),
+    audioEnabled: shouldAudio,
     requestKeyframe: Boolean(forceKeyframe && shouldStream)
   });
 }

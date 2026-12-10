@@ -285,6 +285,7 @@ class ScreenMirrorService : Service() {
                 lastStreamControl = cfg
                 isE2eeActive = cfg.e2ee
                 val effectiveStreaming = cfg.streaming && isScreenInteractive
+                val effectiveAudio = cfg.audioEnabled && cfg.viewerCount > 0 && isScreenInteractive
                 engine.updateStreamConfig(
                     streaming = effectiveStreaming,
                     codec = cfg.codec,
@@ -294,12 +295,12 @@ class ScreenMirrorService : Service() {
                     bitrateKbps = cfg.bitrateKbps,
                     requestKeyframe = cfg.requestKeyframe
                 )
-                audio.setEnabled(effectiveStreaming && cfg.audioEnabled)
+                audio.setEnabled(effectiveAudio)
 
-                if (effectiveStreaming) {
-                    val modeLabel = if (cfg.codec == "h264") "H.264" else "JPEG"
+                if (effectiveStreaming || effectiveAudio) {
+                    val modeLabel = if (!effectiveStreaming) "Audio Saja" else if (cfg.codec == "h264") "H.264" else "JPEG"
                     val e2eeLabel = if (cfg.e2ee) " E2EE" else ""
-                    val audioLabel = if (cfg.audioEnabled) " + Audio" else ""
+                    val audioLabel = if (effectiveStreaming && effectiveAudio) " + Audio" else ""
                     updateNotification(getString(R.string.notif_streaming))
                     MirrorStateStore.update(
                         MirrorUiState(
