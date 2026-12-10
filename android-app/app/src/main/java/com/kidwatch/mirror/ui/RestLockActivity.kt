@@ -84,18 +84,18 @@ class RestLockActivity : AppCompatActivity() {
         playAlertSound()
 
         if (isLockMode) {
-            binding.tvRestTitle.text = "Mode Istirahat Aktif"
+            binding.tvRestTitle.text = "Mode Fokus Aktif"
             binding.tvRestMessage.text = message
-            binding.btnRestAction.text = "Buka dengan PIN Orang Tua"
+            binding.btnRestAction.text = "Buka dengan PIN"
             binding.btnRestAction.setOnClickListener {
                 promptParentPinToUnlock()
             }
         } else {
-            binding.tvRestTitle.text = "Pesan dari Orang Tua"
+            binding.tvRestTitle.text = "Pesan Masuk"
             binding.tvRestMessage.text = message
             binding.btnRestAction.text = "Oke, Mengerti"
             binding.btnRestAction.setOnClickListener {
-                sendAckAndClose("notice_read", "Anak menekan 'Oke, Mengerti'.")
+                sendAckAndClose("notice_read", "Pesan telah dibaca.")
             }
         }
     }
@@ -117,7 +117,7 @@ class RestLockActivity : AppCompatActivity() {
         }
 
         val input = EditText(this).apply {
-            hint = "Masukkan PIN Orang Tua"
+            hint = "Masukkan PIN Keamanan"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             setSingleLine(true)
         }
@@ -129,12 +129,12 @@ class RestLockActivity : AppCompatActivity() {
         }
 
         AlertDialog.Builder(this)
-            .setTitle("Buka Mode Istirahat")
-            .setMessage("Masukkan PIN Orang Tua untuk membuka layar kembali.")
+            .setTitle("Buka Mode Fokus")
+            .setMessage("Masukkan PIN Keamanan untuk membuka layar kembali.")
             .setView(container)
             .setPositiveButton("Buka") { _, _ ->
                 if (input.text.toString().trim() == savedPin) {
-                    sendAckAndClose("rest_unlocked", "Mode Istirahat dibuka dengan PIN.")
+                    sendAckAndClose("rest_unlocked", "Mode Fokus dibuka dengan PIN.")
                 } else {
                     Toast.makeText(this, "PIN salah!", Toast.LENGTH_SHORT).show()
                 }

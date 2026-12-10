@@ -34,7 +34,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="16dp"
-            android:text="KidWatch"
+            android:text="ScrMirror"
             android:textColor="@color/text_primary"
             android:textSize="30sp"
             android:textStyle="bold" />
@@ -46,7 +46,7 @@
             android:layout_marginTop="6dp"
             android:gravity="center"
             android:lineSpacingExtra="3dp"
-            android:text="Live screen mirroring aman lintas internet untuk Anak, Remaja, maupun Dewasa.\nPilih peran perangkat ini:"
+            android:text="Live screen mirroring aman lintas internet.\nPilih mode perangkat ini:"
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
@@ -96,7 +96,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Mode Pemantau (Penerima)"
+                        android:text="Mode Penerima (Lihat Layar)"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -106,7 +106,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="Lihat layar perangkat lain (Anak, Remaja, Dewasa/Keluarga) 30 FPS + audio, screenshot &amp; Family Hub."
+                        android:text="Tampilkan layar perangkat lain secara live 30 FPS + audio, zoom, rekam MP4 &amp; daftar perangkat."
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -159,7 +159,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Mode Bagikan Layar (Pengirim)"
+                        android:text="Mode Pengirim (Bagikan Layar)"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -169,7 +169,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="Bagikan layar HP ini dengan profil Anak, Remaja, atau Dewasa (Umum) + super hemat baterai."
+                        android:text="Bagikan layar perangkat ini lintas internet dengan enkripsi E2EE dan mode standby hemat baterai."
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -185,7 +185,7 @@
             android:gravity="center"
             android:paddingHorizontal="16dp"
             android:paddingVertical="10dp"
-            android:text="Hemat Kuota: 0 KB/s otomatis saat tidak sedang dipantau"
+            android:text="Hemat Daya &amp; Kuota: 0 KB/s otomatis saat tidak sedang terhubung"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 

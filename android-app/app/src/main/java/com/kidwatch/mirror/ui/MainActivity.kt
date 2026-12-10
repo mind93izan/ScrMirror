@@ -189,15 +189,15 @@ class MainActivity : AppCompatActivity() {
         binding.btnProfileAdult.strokeColor = if (p == AppPrefs.PROFILE_ADULT) activeColor else inactiveColor
 
         binding.tvProfileHint.text = when (p) {
-            AppPrefs.PROFILE_ADULT -> "Profil Dewasa / Umum: Bebas hentikan kapan saja tanpa kunci PIN."
-            AppPrefs.PROFILE_TEEN -> "Profil Remaja: Tombol Hentikan dikunci PIN + mendukung Screen Time."
-            else -> "Profil Anak: Tombol Hentikan dikunci PIN + Mode Istirahat aktif."
+            AppPrefs.PROFILE_ADULT -> "Mode Bebas: Bisa hentikan berbagi layar kapan saja tanpa PIN."
+            AppPrefs.PROFILE_TEEN -> "Mode Standar: Tombol Hentikan memerlukan PIN + statistik layar."
+            else -> "Mode Kunci PIN: Tombol Hentikan & Mode Fokus diproteksi PIN."
         }
     }
 
     private fun validateAndStart() {
         val rawUrl = binding.etServerUrl.text.toString().trim()
-        val deviceName = binding.etDeviceName.text.toString().trim().ifEmpty { "HP Anak" }
+        val deviceName = binding.etDeviceName.text.toString().trim().ifEmpty { "Perangkat Android" }
         val pin = binding.etPin.text.toString().trim()
 
         if (rawUrl.isEmpty()) {
@@ -264,7 +264,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val input = EditText(this).apply {
-            hint = "Masukkan PIN Orang Tua"
+            hint = "Masukkan PIN Keamanan"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             setSingleLine(true)
         }
@@ -276,8 +276,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         AlertDialog.Builder(this)
-            .setTitle("Kunci Orang Tua")
-            .setMessage("Masukkan PIN Orang Tua untuk menghentikan berbagi layar.")
+            .setTitle("Verifikasi PIN")
+            .setMessage("Masukkan PIN Keamanan untuk menghentikan berbagi layar.")
             .setView(container)
             .setPositiveButton("Hentikan") { _, _ ->
                 val entered = input.text.toString().trim()
@@ -337,7 +337,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             MirrorStatus.STREAMING -> {
-                binding.tvStatusBadge.text = "LIVE • Dipantau"
+                binding.tvStatusBadge.text = "LIVE • Aktif"
                 binding.tvStatusBadge.setTextColor(getColor(R.color.success_green))
                 binding.btnToggleMirror.text = stopLabel
                 binding.btnToggleMirror.backgroundTintList =

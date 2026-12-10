@@ -70,7 +70,7 @@ async function runTests() {
 
     const indexHtml = await httpGet(`${baseUrl}/`);
     assert.strictEqual(indexHtml.statusCode, 200);
-    assert(indexHtml.body.includes('KidWatch'));
+    assert(indexHtml.body.includes('ScrMirror'));
 
     // 2. Connect simulated Android child phone
     const deviceWs = new WebSocket(wsUrl);

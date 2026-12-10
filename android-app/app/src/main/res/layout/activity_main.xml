@@ -42,7 +42,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Mode Bagikan Layar"
+                    android:text="Bagikan Layar"
                     android:textColor="@color/text_primary"
                     android:textSize="22sp"
                     android:textStyle="bold" />
@@ -50,7 +50,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Profil Universal: Anak, Remaja, atau Dewasa"
+                    android:text="Kirim tampilan layar ke perangkat penerima"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -151,7 +151,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="Masukkan Kode Perangkat dan PIN di HP Orang Tua untuk mulai memantau."
+                    android:text="Masukkan Kode Perangkat dan PIN pada perangkat penerima untuk mulai menampilkan layar."
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -177,7 +177,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Profil Pengguna &amp; Keamanan"
+                    android:text="Mode Keamanan &amp; Koneksi"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -198,7 +198,7 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:paddingHorizontal="4dp"
-                        android:text="Anak"
+                        android:text="Kunci PIN"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
@@ -215,7 +215,7 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:paddingHorizontal="4dp"
-                        android:text="Remaja"
+                        android:text="Standar"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
@@ -231,7 +231,7 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:paddingHorizontal="4dp"
-                        android:text="Dewasa"
+                        android:text="Bebas"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
@@ -244,7 +244,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Profil Anak/Remaja: tombol Hentikan dikunci PIN. Profil Dewasa: bisa dihentikan kapan saja tanpa PIN."
+                    android:text="Kunci PIN / Standar: butuh PIN untuk menghentikan. Bebas: bisa dihentikan kapan saja."
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
 
@@ -278,7 +278,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:hint="Nama Perangkat Anak (mis. HP Adik)"
+                    android:hint="Nama Perangkat (mis. HP Samsung)"
                     app:boxBackgroundColor="@color/surface_input"
                     app:boxCornerRadiusBottomEnd="14dp"
                     app:boxCornerRadiusBottomStart="14dp"
@@ -303,7 +303,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:hint="PIN Rahasia Orang Tua (Min. 4 Angka)"
+                    android:hint="PIN Keamanan (Min. 4 Angka)"
                     app:boxBackgroundColor="@color/surface_input"
                     app:boxCornerRadiusBottomEnd="14dp"
                     app:boxCornerRadiusBottomStart="14dp"

@@ -374,7 +374,7 @@ class ParentViewerActivity : AppCompatActivity() {
 
     private fun showRestTimerDialog() {
         val options = arrayOf(
-            "Kunci Istirahat Sekarang",
+            "Aktifkan Mode Fokus Sekarang",
             "Timer 15 Menit lalu Kunci",
             "Timer 30 Menit lalu Kunci",
             "Timer 60 Menit lalu Kunci"
@@ -382,18 +382,18 @@ class ParentViewerActivity : AppCompatActivity() {
         val durations = intArrayOf(0, 15, 30, 60)
 
         AlertDialog.Builder(this)
-            .setTitle("Mode Istirahat")
+            .setTitle("Mode Fokus")
             .setItems(options) { _, which ->
                 val mins = durations[which]
                 socketClient?.sendRestLock(
                     enabled = true,
-                    message = "Waktunya istirahat / belajar dulu ya!",
+                    message = "Mode fokus sedang aktif.",
                     durationMin = mins
                 )
                 val toastMsg = if (mins == 0) {
-                    "Mengaktifkan Mode Istirahat sekarang..."
+                    "Mengaktifkan Mode Fokus sekarang..."
                 } else {
-                    "Timer istirahat $mins menit dikirim ke perangkat."
+                    "Timer fokus $mins menit dikirim ke perangkat."
                 }
                 Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
             }
@@ -524,13 +524,13 @@ class ParentViewerActivity : AppCompatActivity() {
             addView(input)
         }
         AlertDialog.Builder(this)
-            .setTitle("Kirim Pesan ke HP Anak")
-            .setMessage("Pesan akan muncul di layar HP anak disertai suara notifikasi.")
+            .setTitle("Kirim Pesan Layar")
+            .setMessage("Pesan akan muncul di layar perangkat target disertai notifikasi.")
             .setView(container)
             .setPositiveButton("Kirim") { _, _ ->
-                val text = input.text.toString().trim().ifEmpty { "Orang tua memanggilmu!" }
+                val text = input.text.toString().trim().ifEmpty { "Halo, cek pesan ini!" }
                 socketClient?.sendParentNotice(text)
-                Toast.makeText(this, "Pesan dikirim ke HP anak.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Pesan dikirim ke perangkat.", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Batal", null)
             .show()
@@ -567,7 +567,7 @@ class ParentViewerActivity : AppCompatActivity() {
             return
         }
         if (deviceId.length < 4) {
-            showLoginError("Masukkan Kode Perangkat Anak minimal 4 karakter.")
+            showLoginError("Masukkan Kode Perangkat minimal 4 karakter.")
             return
         }
         if (pin.length < 4) {
@@ -593,7 +593,7 @@ class ParentViewerActivity : AppCompatActivity() {
             pin = pin,
             onJoined = { online, info, cfg ->
                 binding.btnParentConnect.isEnabled = true
-                binding.btnParentConnect.text = "Mulai Pantau Layar"
+                binding.btnParentConnect.text = "Mulai Tampilkan Layar"
                 binding.layoutParentLogin.visibility = View.GONE
                 binding.layoutParentStage.visibility = View.VISIBLE
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -615,10 +615,10 @@ class ParentViewerActivity : AppCompatActivity() {
 
                 if (online && !isPaused) {
                     binding.tvStageOverlay.visibility = View.VISIBLE
-                    binding.tvStageOverlay.text = "Memulai stream layar HP anak..."
+                    binding.tvStageOverlay.text = "Memulai stream layar..."
                 } else if (!online) {
                     binding.tvStageOverlay.visibility = View.VISIBLE
-                    binding.tvStageOverlay.text = "HP anak sedang offline. Menunggu koneksi ulang..."
+                    binding.tvStageOverlay.text = "Perangkat sedang offline. Menunggu koneksi ulang..."
                 }
 
                 mainHandler.removeCallbacks(metricsRunnable)
@@ -643,7 +643,7 @@ class ParentViewerActivity : AppCompatActivity() {
             },
             onChildAck = { message, restLocked ->
                 isRestLocked = restLocked
-                binding.btnParentRestLock.text = if (isRestLocked) "Buka Kunci" else "Istirahat"
+                binding.btnParentRestLock.text = if (isRestLocked) "Buka Kunci" else "Fokus"
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             },
             onBinaryFrame = { frameType, payload, totalBytes ->
@@ -705,7 +705,7 @@ class ParentViewerActivity : AppCompatActivity() {
         binding.tvChildTitle.text = "${info.deviceName}$activeAppSuffix"
         binding.tvScreenOffBadge.visibility = if (info.screenOn) View.GONE else View.VISIBLE
         isRestLocked = info.restLocked
-        binding.btnParentRestLock.text = if (isRestLocked) "Buka Kunci" else "Istirahat"
+        binding.btnParentRestLock.text = if (isRestLocked) "Buka Kunci" else "Fokus"
 
         // Low battery alert (<15% and not charging) shown once per drop
         if (info.battery in 1..15 && !info.charging) {
@@ -818,7 +818,7 @@ class ParentViewerActivity : AppCompatActivity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         binding.btnParentConnect.isEnabled = true
-        binding.btnParentConnect.text = "Mulai Pantau Layar"
+        binding.btnParentConnect.text = "Mulai Tampilkan Layar"
 
         if (returnToLogin) {
             isFullscreenBarsHidden = false

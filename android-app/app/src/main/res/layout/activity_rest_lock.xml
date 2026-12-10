@@ -43,7 +43,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
                 android:gravity="center"
-                android:text="Pesan dari Orang Tua"
+                android:text="Pesan Layar"
                 android:textColor="@color/text_primary"
                 android:textSize="22sp"
                 android:textStyle="bold" />
@@ -55,7 +55,7 @@
                 android:layout_marginTop="12dp"
                 android:gravity="center"
                 android:lineSpacingExtra="4dp"
-                android:text="Waktunya istirahat dulu ya!"
+                android:text="Mode fokus sedang aktif."
                 android:textColor="@color/text_secondary"
                 android:textSize="16sp" />
 
