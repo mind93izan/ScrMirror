@@ -27,7 +27,7 @@ class RestLockActivity : AppCompatActivity() {
     private val dismissReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ACTION_DISMISS_REST_LOCK) {
-                finish()
+                finishAndRemoveTask()
             }
         }
     }
@@ -154,7 +154,7 @@ class RestLockActivity : AppCompatActivity() {
             startService(ackIntent)
         } catch (_: Exception) {
         }
-        finish()
+        finishAndRemoveTask()
     }
 
     companion object {

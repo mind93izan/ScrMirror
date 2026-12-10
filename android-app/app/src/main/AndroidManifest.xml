@@ -44,8 +44,10 @@
 
         <activity
             android:name=".ui.RestLockActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTop" />
+            android:launchMode="singleTop"
+            android:taskAffinity="" />
 
         <service
             android:name=".service.ScreenMirrorService"

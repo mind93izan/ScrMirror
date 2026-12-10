@@ -58,11 +58,7 @@ class RelaySocketClient(
     private val onReconnecting: (reason: String) -> Unit,
     private val onFatalError: (message: String) -> Unit
 ) {
-    private val client = OkHttpClient.Builder()
-        .pingInterval(30, TimeUnit.SECONDS)
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .build()
+    private val client = NetworkClientFactory.createWebSocketClient(pingIntervalSec = 30)
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val isStopped = AtomicBoolean(false)

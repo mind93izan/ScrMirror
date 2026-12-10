@@ -50,11 +50,7 @@ class ParentViewerSocketClient(
     private val onJoinError: (message: String) -> Unit,
     private val onDisconnected: (reconnecting: Boolean, message: String) -> Unit
 ) {
-    private val client = OkHttpClient.Builder()
-        .pingInterval(20, TimeUnit.SECONDS)
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .build()
+    private val client = NetworkClientFactory.createWebSocketClient(pingIntervalSec = 20)
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val isStopped = AtomicBoolean(false)
