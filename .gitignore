@@ -9,3 +9,5 @@ android-app/local.properties
 *.iml
 *.apk
 .DS_Store
+.wrangler/
+terminal.txt
