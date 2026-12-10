@@ -1,5 +1,6 @@
 package com.kidwatch.mirror.service
 
+import android.Manifest
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.media.projection.MediaProjectionManager
@@ -20,6 +22,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.kidwatch.mirror.R
 import com.kidwatch.mirror.capture.AudioPlaybackCaptureEngine
 import com.kidwatch.mirror.capture.ScreenCaptureEngine
@@ -141,10 +144,24 @@ class ScreenMirrorService : Service() {
             return START_NOT_STICKY
         }
 
-        // Step 1: Must promote to Foreground Service with MEDIA_PROJECTION type BEFORE getMediaProjection()
+        // Step 1: Must promote to Foreground Service BEFORE getMediaProjection()
+        // Include FOREGROUND_SERVICE_TYPE_MICROPHONE when RECORD_AUDIO is granted so Android 11-14
+        // does not silence AudioPlaybackCapture when the user switches to YouTube/games.
         ensureNotificationChannel()
         val initialNotification = buildNotification(getString(R.string.notif_standby))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val hasRecordAudio = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            val fgsType = if (hasRecordAudio) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            }
+            startForeground(NOTIFICATION_ID, initialNotification, fgsType)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
                 initialNotification,
