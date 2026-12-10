@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">ScrMirror</string>
     <string name="notif_channel_name">Layanan Berbagi Layar</string>
-    <string name="notif_title">ScrMirror Aktif</string>
+    <string name="notif_title">Aktif</string>
     <string name="notif_standby">Terhubung (Mode standby hemat daya)</string>
     <string name="notif_streaming">Sesi berbagi layar sedang aktif</string>
     <string name="notif_reconnecting">Menyambungkan ulang ke server...</string>
